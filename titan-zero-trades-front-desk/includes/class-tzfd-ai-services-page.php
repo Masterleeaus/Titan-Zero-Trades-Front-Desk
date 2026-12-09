@@ -572,12 +572,8 @@ final class TZFD_AI_Services_Page {
         $grant    = $store->get_grant( $company );
         $state    = is_array( $grant ) && isset( $grant['state'] ) ? (string) $grant['state'] : 'none';
         $tools    = is_array( $grant ) && isset( $grant['tools'] ) && is_array( $grant['tools'] ) ? $grant['tools'] : array();
-        $pending  = 0;
-        foreach ( $store->receipts_for_company( $company ) as $receipt ) {
-            if ( is_array( $receipt ) && 'needs_approval' === ( $receipt['outcome'] ?? '' ) ) {
-                $pending++;
-            }
-        }
+        // Live queue, not old receipts: a call stops counting once a person has decided it.
+        $pending  = count( TZFD_Agent_Gateway::pending_approvals( $store, $company, time() ) );
         $manage = add_query_arg( array( 'page' => 'tzfd-agent-receipts' ), admin_url( 'admin.php' ) );
         ?>
         <table class="widefat striped" style="max-width:52em">

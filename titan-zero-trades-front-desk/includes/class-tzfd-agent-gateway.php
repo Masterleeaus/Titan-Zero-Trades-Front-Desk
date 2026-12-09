@@ -33,6 +33,12 @@ final class TZFD_Agent_Gateway {
 	const ENVELOPE_KEYS  = array( 'company_id', 'agent_id', 'tool', 'args', 'issued_at', 'nonce', 'signature' );
 	/** Receipts that passed policy count toward the hourly ceiling. Denied calls do not, so they cannot lock out a tool. */
 	const COUNTED        = array( 'executed', 'failed', 'dry_run', 'needs_approval' );
+	/** A call waiting for a person is refused after this many seconds. It never runs late. */
+	const APPROVAL_TTL       = 7200;
+	/** Most calls that may wait for approval at once. Over the cap the call is denied, not queued. */
+	const APPROVAL_QUEUE_CAP = 50;
+	/** Decided requests older than this are dropped from the queue. Their receipts stay in the chain. */
+	const APPROVAL_KEEP      = 2592000;
 
 	/**
 	 * Signs an envelope. The hosted side uses the same contract: HMAC-SHA256 over canonical JSON of every field
@@ -96,6 +102,114 @@ final class TZFD_Agent_Gateway {
 		$store->put_nonces( $nonces );
 
 		// 4. Policy decision. Usage is counted from this company's receipts only.
+		$decision = TZFD_Agent_Tool_Permissions::decide( $grant, array(
+			'company_id' => $company, 'agent_id' => (string) $envelope['agent_id'], 'tool' => $tool, 'args' => $args,
+			'now' => (int) $now, 'receipts_last_hour' => self::usage( $store, $company, $now ), 'approved_by_human' => false,
+		) );
+		return self::record( $store, $secret, $company, $envelope, $grant, $now, $decision, $executor );
+	}
+
+	/**
+	 * A person's decision on a call that is waiting. Approve re-checks the call against the grant as it is now
+	 * (stop, pause, tool removed, rate limit), then runs it through the executor once. Reject records a denial.
+	 * Each request can be decided once: it is locked as 'approving' before anything runs, so a repeat or a
+	 * duplicate submit gets 'not_pending' and nothing runs twice.
+	 *
+	 * @param object      $store    Gateway store (see handle()).
+	 * @param string      $secret   Site secret.
+	 * @param string      $company  Company whose queue this is.
+	 * @param string      $approval_id Approval id returned as approval_id by handle() (equals the needs_approval receipt id).
+	 * @param string      $verdict  'approve' or 'reject'.
+	 * @param int         $now      Unix seconds.
+	 * @param int|null    $decided_by WordPress user id of the person deciding, or null.
+	 * @param callable|null $executor As in handle().
+	 * @return array ok, outcome, reason, executed, receipt_id.
+	 */
+	public static function resolve_approval( $store, $secret, $company, $approval_id, $verdict, $now, $decided_by = null, $executor = null ) {
+		$company = (string) $company;
+		$now     = (int) $now;
+		$queue   = (array) $store->approvals_for_company( $company );
+		$i       = self::index_of( $queue, (string) $approval_id );
+
+		if ( ! in_array( $verdict, array( 'approve', 'reject' ), true ) ) { return self::approval_result( 'invalid_verdict' ); }
+		if ( null === $i ) { return self::approval_result( 'not_found' ); }
+		$entry = $queue[ $i ];
+		if ( 'pending' !== $entry['status'] ) { return self::approval_result( 'not_pending' ); }
+		if ( $now >= (int) $entry['expires_at'] ) {
+			$queue[ $i ] = self::decided( $entry, 'expired', 'approval_expired', $now, $decided_by );
+			$store->put_approvals( $company, self::pruned( $queue, $now ) );
+			return self::approval_result( 'approval_expired' );
+		}
+
+		if ( 'reject' === $verdict ) {
+			$queue[ $i ] = self::decided( $entry, 'rejected', 'rejected_by_human', $now, $decided_by );
+			$store->put_approvals( $company, self::pruned( $queue, $now ) );
+			$receipt = self::append_outcome( $store, $secret, $company, $entry, $entry['grant_version'], 'denied', 'rejected_by_human', $now, 'approval|' . $entry['approval_id'] . '|rejected' );
+			return self::approval_result( 'rejected_by_human', 'denied', false, $receipt['receipt_id'] );
+		}
+
+		// Approve. The stored args must still match the digest written when the call was queued.
+		if ( ! hash_equals( (string) $entry['args_digest'], TZFD_Action_Receipt::args_digest( $entry['args'] ) ) ) {
+			$queue[ $i ] = self::decided( $entry, 'refused', 'args_changed', $now, $decided_by );
+			$store->put_approvals( $company, self::pruned( $queue, $now ) );
+			return self::approval_result( 'args_changed' );
+		}
+		$grant_raw = $store->get_grant( $company );
+		try {
+			$grant = null === $grant_raw ? null : TZFD_Agent_Tool_Permissions::validate_grant( $grant_raw );
+		} catch ( InvalidArgumentException $e ) {
+			$grant = null;
+		}
+		if ( null === $grant ) {
+			$queue[ $i ] = self::decided( $entry, 'refused', null === $grant_raw ? 'no_grant' : 'invalid_grant', $now, $decided_by );
+			$store->put_approvals( $company, self::pruned( $queue, $now ) );
+			return self::approval_result( null === $grant_raw ? 'no_grant' : 'invalid_grant' );
+		}
+
+		// Lock the request before any executor runs. If the lock cannot be saved, nothing runs.
+		$queue[ $i ]['status'] = 'approving';
+		$queue[ $i ]['decided_by'] = $decided_by;
+		$queue[ $i ]['decided_at'] = $now;
+		try {
+			$store->put_approvals( $company, self::pruned( $queue, $now ) );
+		} catch ( RuntimeException $e ) {
+			return self::approval_result( 'approval_write_failed' );
+		}
+
+		$decision = TZFD_Agent_Tool_Permissions::decide( $grant, array(
+			'company_id' => $company, 'agent_id' => (string) $entry['agent_id'], 'tool' => (string) $entry['tool'], 'args' => $entry['args'],
+			'now' => $now, 'receipts_last_hour' => self::usage( $store, $company, $now ), 'approved_by_human' => true,
+		) );
+		$verdict_now = (string) $decision['decision'];
+		if ( TZFD_Agent_Tool_Permissions::DECISION_ALLOW !== $verdict_now ) {
+			$outcome = TZFD_Agent_Tool_Permissions::DECISION_DRY_RUN === $verdict_now ? 'dry_run' : 'denied';
+			$reason  = (string) $decision['reason'];
+			$receipt = self::finish_approval( $store, $secret, $company, $grant, $entry, $queue, $i, 'refused', $outcome, $reason, $now, $decided_by );
+			return self::approval_result( $reason, $outcome, false, $receipt['receipt_id'] );
+		}
+
+		$run     = self::execute( $executor, array(
+			'company_id' => $company, 'agent_id' => (string) $entry['agent_id'], 'tool' => (string) $entry['tool'],
+			'args' => $decision['args'], 'now' => $now, 'approved_by_human' => true, 'approval_id' => (string) $entry['approval_id'],
+		) );
+		$outcome = $run['ok'] ? 'executed' : 'failed';
+		$receipt = self::finish_approval( $store, $secret, $company, $grant, $entry, $queue, $i, $outcome, $outcome, $run['reason'], $now, $decided_by );
+		return self::approval_result( $run['reason'], $outcome, $run['ok'], $receipt['receipt_id'] );
+	}
+
+	/**
+	 * Lists the calls waiting for a decision, after marking any that have run out of time. Read only: nothing is
+	 * saved and nothing runs. Each entry is the stored queue row without a signature.
+	 *
+	 * @return array<int,array>
+	 */
+	public static function pending_approvals( $store, $company, $now ) {
+		$queue = self::swept( (array) $store->approvals_for_company( (string) $company ), (int) $now );
+		return array_values( array_filter( $queue, static function ( $entry ) { return 'pending' === $entry['status']; } ) );
+	}
+
+	/** Usage per tool in the last hour, from this company's receipts only. */
+	private static function usage( $store, $company, $now ) {
 		$usage = array();
 		foreach ( (array) $store->receipts_for_company( $company ) as $receipt ) {
 			if ( ! is_array( $receipt ) || ( $receipt['company_id'] ?? null ) !== $company ) { continue; }
@@ -103,11 +217,71 @@ final class TZFD_Agent_Gateway {
 			$name = (string) ( $receipt['tool'] ?? '' );
 			$usage[ $name ] = ( $usage[ $name ] ?? 0 ) + 1;
 		}
-		$decision = TZFD_Agent_Tool_Permissions::decide( $grant, array(
-			'company_id' => $company, 'agent_id' => (string) $envelope['agent_id'], 'tool' => $tool, 'args' => $args,
-			'now' => (int) $now, 'receipts_last_hour' => $usage, 'approved_by_human' => false,
-		) );
-		return self::record( $store, $secret, $company, $envelope, $grant, $now, $decision, $executor );
+		return $usage;
+	}
+
+	/** Records the final state of an approved request and writes its receipt. */
+	private static function finish_approval( $store, $secret, $company, $grant, $entry, $queue, $i, $status, $outcome, $reason, $now, $decided_by ) {
+		$queue[ $i ] = self::decided( $entry, $status, $reason, $now, $decided_by );
+		$store->put_approvals( $company, self::pruned( $queue, $now ) );
+		return self::append_outcome( $store, $secret, $company, $entry, (int) $grant['version'], $outcome, $reason, $now, 'approval|' . $entry['approval_id'] . '|' . $outcome );
+	}
+
+	/** Same shape as a queue row after a decision: status, reason and who decided, without changing the request. */
+	private static function decided( $entry, $status, $reason, $now, $decided_by ) {
+		$entry['status']     = $status;
+		$entry['reason']     = $reason;
+		$entry['decided_at'] = (int) $now;
+		$entry['decided_by'] = null === $decided_by ? null : (int) $decided_by;
+		return $entry;
+	}
+
+	private static function index_of( $queue, $approval_id ) {
+		foreach ( $queue as $i => $entry ) {
+			if ( is_array( $entry ) && isset( $entry['approval_id'] ) && (string) $entry['approval_id'] === $approval_id ) { return (int) $i; }
+		}
+		return null;
+	}
+
+	private static function approval_result( $reason, $outcome = '', $executed = false, $receipt_id = null ) {
+		return array( 'ok' => (bool) $executed, 'outcome' => (string) $outcome, 'reason' => (string) $reason, 'executed' => (bool) $executed, 'receipt_id' => $receipt_id );
+	}
+
+	/** Marks requests whose time has run out. Pure: returns a copy, saves nothing. */
+	private static function swept( $queue, $now ) {
+		$out = array();
+		foreach ( $queue as $entry ) {
+			if ( ! is_array( $entry ) ) { continue; }
+			if ( 'pending' === ( $entry['status'] ?? '' ) && $now >= (int) $entry['expires_at'] ) {
+				$entry = self::decided( $entry, 'expired', 'approval_expired', $now, null );
+			}
+			$out[] = $entry;
+		}
+		return $out;
+	}
+
+	/** Drops decided requests that are older than APPROVAL_KEEP. Pending ones are always kept. */
+	private static function pruned( $queue, $now ) {
+		$keep = array();
+		foreach ( $queue as $entry ) {
+			if ( ! is_array( $entry ) ) { continue; }
+			if ( 'pending' !== $entry['status'] && (int) ( $entry['decided_at'] ?? 0 ) < (int) $now - self::APPROVAL_KEEP ) { continue; }
+			$keep[] = $entry;
+		}
+		return $keep;
+	}
+
+	/** Adds a call that needs approval to the queue. Caller has checked the cap. */
+	private static function enqueue( $store, $company, $envelope, $grant_version, $approval_id, $now ) {
+		$queue   = self::swept( (array) $store->approvals_for_company( $company ), $now );
+		$queue[] = array(
+			'approval_id' => (string) $approval_id, 'company_id' => $company, 'agent_id' => (string) $envelope['agent_id'],
+			'tool' => (string) $envelope['tool'], 'args' => $envelope['args'],
+			'args_digest' => TZFD_Action_Receipt::args_digest( $envelope['args'] ), 'grant_version' => (int) $grant_version,
+			'requested_at' => (int) $now, 'expires_at' => (int) $now + self::APPROVAL_TTL, 'status' => 'pending',
+			'reason' => 'owner_approval_required', 'decided_at' => null, 'decided_by' => null,
+		);
+		$store->put_approvals( $company, self::pruned( $queue, $now ) );
 	}
 
 	/**
@@ -175,22 +349,44 @@ final class TZFD_Agent_Gateway {
 			$outcome = 'dry_run';
 		} elseif ( TZFD_Agent_Tool_Permissions::DECISION_NEEDS_APPROVAL === $verdict ) {
 			$outcome = 'needs_approval';
+			// Full queue: deny rather than hold an unbounded number of waiting calls.
+			if ( count( self::pending_now( $store, $company, $now ) ) >= self::APPROVAL_QUEUE_CAP ) {
+				$outcome = 'denied';
+				$reason  = 'approval_queue_full';
+			}
 		} else {
 			$outcome = 'denied';
 		}
 
 		$stored = self::append( $store, $secret, $company, $envelope, (int) $grant['version'], $outcome, $reason, (int) $now );
+		if ( 'needs_approval' === $outcome ) {
+			// The approval id is the receipt id, so the queue row and its receipt point at each other.
+			self::enqueue( $store, $company, $envelope, (int) $grant['version'], $stored['receipt_id'], (int) $now );
+		}
 		return array(
-			'decision'   => $verdict,
-			'reason'     => $reason,
-			'outcome'    => $outcome,
-			'executed'   => 'executed' === $outcome,
-			'receipt_id' => $stored['receipt_id'],
-			'sequence'   => $stored['sequence'],
+			'decision'    => $verdict,
+			'reason'      => $reason,
+			'outcome'     => $outcome,
+			'executed'    => 'executed' === $outcome,
+			'receipt_id'  => $stored['receipt_id'],
+			'approval_id' => 'needs_approval' === $outcome ? $stored['receipt_id'] : null,
+			'sequence'    => $stored['sequence'],
 		);
 	}
 
+	private static function pending_now( $store, $company, $now ) {
+		return array_filter( self::swept( (array) $store->approvals_for_company( $company ), (int) $now ), static function ( $entry ) { return 'pending' === $entry['status']; } );
+	}
+
 	private static function append( $store, $secret, $company, $envelope, $grant_version, $outcome, $reason, $now ) {
+		return self::append_outcome( $store, $secret, $company, $envelope, $grant_version, $outcome, $reason, $now, (string) $envelope['nonce'] );
+	}
+
+	/**
+	 * Writes one signed, chained receipt. The receipt id comes from $seed: the nonce for an envelope, or the
+	 * approval id for a decision on a waiting call. $source is an envelope or a queue row (agent, tool, args).
+	 */
+	private static function append_outcome( $store, $secret, $company, $source, $grant_version, $outcome, $reason, $now, $seed ) {
 		$chain = (array) $store->receipts_for_company( $company );
 		$sequence = 0;
 		$previous = TZFD_Action_Receipt::GENESIS;
@@ -201,12 +397,12 @@ final class TZFD_Agent_Gateway {
 			}
 		}
 		$sequence++;
-		$receipt_id = substr( hash( 'sha256', 'rcpt|' . $company . '|' . $envelope['nonce'] ), 0, 32 );
+		$receipt_id = substr( hash( 'sha256', 'rcpt|' . $company . '|' . $seed ), 0, 32 );
 		$fields = array(
-			'receipt_id' => $receipt_id, 'company_id' => $company, 'agent_id' => (string) $envelope['agent_id'],
-			'tool' => (string) $envelope['tool'], 'outcome' => $outcome, 'reason' => $reason, 'grant_version' => $grant_version,
+			'receipt_id' => $receipt_id, 'company_id' => $company, 'agent_id' => (string) $source['agent_id'],
+			'tool' => (string) $source['tool'], 'outcome' => $outcome, 'reason' => $reason, 'grant_version' => (int) $grant_version,
 			'sequence' => $sequence, 'occurred_at' => (int) $now, 'actor' => 'agent',
-			'args_digest' => TZFD_Action_Receipt::args_digest( $envelope['args'] ), 'previous_hash' => $previous,
+			'args_digest' => TZFD_Action_Receipt::args_digest( $source['args'] ), 'previous_hash' => $previous,
 		);
 		$signed = TZFD_Action_Receipt::issue( $secret, $fields );
 		$store->append_receipt( $company, $signed );
@@ -283,6 +479,26 @@ final class TZFD_Agent_Gateway_Option_Store {
 		}
 	}
 
+	/** Calls waiting for a person, plus decided ones kept for the record. One option per company. */
+	public function approvals_for_company( $company ) {
+		$value = get_option( self::approval_key( $company ), array() );
+		return is_array( $value ) ? array_values( $value ) : array();
+	}
+
+	/**
+	 * Saves the queue. Throws when the write fails, so a request that could not be locked is never run.
+	 * WordPress returns false for an unchanged value too, so the stored value is checked before giving up.
+	 *
+	 * @throws RuntimeException
+	 */
+	public function put_approvals( $company, $queue ) {
+		$key = self::approval_key( $company );
+		$new = array_values( (array) $queue );
+		if ( ! update_option( $key, $new, false ) && get_option( $key, array() ) !== $new ) {
+			throw new RuntimeException( 'approval_write_failed' );
+		}
+	}
+
 	public function nonces() {
 		$value = get_option( self::NONCES, array() );
 		return is_array( $value ) ? $value : array();
@@ -308,6 +524,10 @@ final class TZFD_Agent_Gateway_Option_Store {
 
 	private static function receipt_key( $company ) {
 		return 'tzfd_agent_receipts_' . self::safe( $company );
+	}
+
+	private static function approval_key( $company ) {
+		return 'tzfd_agent_approvals_' . self::safe( $company );
 	}
 
 	private static function safe( $company ) {

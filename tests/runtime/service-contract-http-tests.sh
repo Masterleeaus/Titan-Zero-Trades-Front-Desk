@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # HTTP checks for the hosted-service contract route (issue #285). Posts signed contract v1 envelopes to the
 # disposable test site. Env: B (base URL), KEY (contract key stored by the runner), TENANT (site company id),
-# plus the scopes the runner granted: read_settings, read_services and read_locations. Nothing here calls a live hosted service.
+# plus the scopes the runner granted: read_settings, read_services, read_locations, read_bookings and read_reports. Nothing here calls a live hosted service.
 # REST is called as ?rest_route= because pretty permalinks are not routed on the test server.
 set -u
 B="${B:-${TZFD_RT_URL:-}}"
@@ -38,10 +38,23 @@ check "same signed envelope replayed refused" 409 'replay' "$GOOD"
 check "tampered payload refused" 401 'signature_invalid' "$(sign "$KEY" capability.check "$TENANT" "$(nonce)" tamper)"
 check "wrong key refused" 401 'signature_invalid' "$(sign "$KEY" capability.check "$TENANT" "$(nonce)" badkey)"
 check "other tenant refused" 403 'tenant_mismatch' "$(sign "$KEY" capability.check "$((TENANT + 1))" "$(nonce)")"
-check "unscoped read refused" 403 'scope_missing' "$(sign "$KEY" booking.list "$TENANT" "$(nonce)")"
+check "unscoped read refused" 403 'scope_missing' "$(sign "$KEY" staff.list "$TENANT" "$(nonce)")"
 check "write refused without its scope" 403 'scope_missing' "$(sign "$KEY" booking.create "$TENANT" "$(nonce)")"
 check "unknown operation refused" 400 'unknown_operation' "$(sign "$KEY" booking.delete_all "$TENANT" "$(nonce)")"
 check "allowed but unimplemented operation answers 501" 501 'operation_not_implemented' "$(sign "$KEY" settings.get "$TENANT" "$(nonce)")"
+# booking.list, booking.get and report.summary (issue #458). Payloads are passed through PAYLOAD_JSON to the signer.
+WEEK='{"from":"2026-12-01","to":"2026-12-07"}'
+check "booking list answers with appointments" 200 '"bookings":' "$(PAYLOAD_JSON="$WEEK" sign "$KEY" booking.list "$TENANT" "$(nonce)")"
+check "booking list with a bad date refused" 400 'invalid_date_range' "$(PAYLOAD_JSON='{"from":"2026-02-30","to":"2026-03-01"}' sign "$KEY" booking.list "$TENANT" "$(nonce)")"
+check "booking list without a range refused" 400 'payload_invalid' "$(PAYLOAD_JSON='{"limit":5}' sign "$KEY" booking.list "$TENANT" "$(nonce)")"
+check "booking list over 31 days refused" 400 'range_too_long' "$(PAYLOAD_JSON='{"from":"2026-01-01","to":"2026-12-31"}' sign "$KEY" booking.list "$TENANT" "$(nonce)")"
+check "booking list with a bad limit refused" 400 'payload_invalid' "$(PAYLOAD_JSON='{"from":"2026-12-01","to":"2026-12-07","limit":500}' sign "$KEY" booking.list "$TENANT" "$(nonce)")"
+check "booking get of an unknown id answers 404" 404 'booking_not_found' "$(PAYLOAD_JSON='{"booking_id":999999999}' sign "$KEY" booking.get "$TENANT" "$(nonce)")"
+check "booking get with a non-integer id refused" 400 'payload_invalid' "$(PAYLOAD_JSON='{"booking_id":"1 OR 1=1"}' sign "$KEY" booking.get "$TENANT" "$(nonce)")"
+check "report summary answers with totals" 200 '"totals":' "$(PAYLOAD_JSON="$WEEK" sign "$KEY" report.summary "$TENANT" "$(nonce)")"
+check "report summary over 366 days refused" 400 'range_too_long' "$(PAYLOAD_JSON='{"from":"2025-01-01","to":"2026-12-31"}' sign "$KEY" report.summary "$TENANT" "$(nonce)")"
+check "booking list of another tenant refused" 403 'tenant_mismatch' "$(PAYLOAD_JSON="$WEEK" sign "$KEY" booking.list "$((TENANT + 1))" "$(nonce)")"
+check "unscoped staff list still refused" 403 'scope_missing' "$(sign "$KEY" staff.list "$TENANT" "$(nonce)")"
 check "service catalogue read answers with services" 200 '"services":' "$(sign "$KEY" service.catalogue.list "$TENANT" "$(nonce)")"
 check "locations read answers with locations" 200 '"locations":' "$(sign "$KEY" locations.list "$TENANT" "$(nonce)")"
 check "scoped read of another tenant refused" 403 'tenant_mismatch' "$(sign "$KEY" locations.list "$((TENANT + 1))" "$(nonce)")"

@@ -20,6 +20,10 @@ defined( 'ABSPATH' ) || exit;
 
 require_once __DIR__ . '/class-tzfd-service-contract.php';
 require_once __DIR__ . '/class-tzfd-signed-request.php';
+require_once __DIR__ . '/class-tzfd-contract-projection.php';
+require_once __DIR__ . '/class-tzfd-booking-view.php';
+require_once __DIR__ . '/class-tzfd-booking-report-summary.php';
+require_once __DIR__ . '/class-tzfd-stored-data.php';
 
 final class TZFD_Service_Contract_REST {
 
@@ -91,7 +95,131 @@ final class TZFD_Service_Contract_REST {
 			},
 			'service.catalogue.list' => array( __CLASS__, 'service_catalogue' ),
 			'locations.list'         => array( __CLASS__, 'locations' ),
+			'booking.list'           => array( __CLASS__, 'booking_list' ),
+			'booking.get'            => array( __CLASS__, 'booking_get' ),
+			'report.summary'         => array( __CLASS__, 'report_summary' ),
 		);
+	}
+
+	const BOOKING_LIST_MAX_DAYS = 31;
+
+	/**
+	 * booking.list (scope read_bookings). Appointments of the local company between payload.from and payload.to
+	 * (Y-m-d, at most 31 days). Optional payload.calendar_id and payload.limit (1-200, default 50).
+	 * Each item holds the appointment only: no customer name, email or answers.
+	 *
+	 * @param array $env Verified envelope.
+	 * @return array|WP_Error
+	 */
+	public static function booking_list( $env ) {
+		$payload = self::payload( $env );
+		$range   = TZFD_Contract_Projection::date_range( $payload, self::BOOKING_LIST_MAX_DAYS );
+		if ( ! $range['ok'] ) {
+			return self::refuse( 400, $range['reason'] );
+		}
+		$calendar = TZFD_Contract_Projection::calendar_id( $payload );
+		$limit    = TZFD_Contract_Projection::limit( $payload );
+		if ( ! $calendar['ok'] || ! $limit['ok'] ) {
+			return self::refuse( 400, 'payload_invalid' );
+		}
+		if ( ! class_exists( 'TZFD_Booking_View' ) ) {
+			return self::refuse( 503, 'bookings_unavailable' );
+		}
+		$found = TZFD_Booking_View::fetch( $range['from'], $range['to'], $calendar['value'] );
+		if ( empty( $found['available'] ) ) {
+			return self::refuse( 503, 'bookings_unavailable' );
+		}
+		$page = TZFD_Contract_Projection::page( TZFD_Contract_Projection::sort_raw( $found['items'] ), $limit['value'] );
+		$out  = array();
+		foreach ( $page['items'] as $item ) {
+			$out[] = TZFD_Contract_Projection::booking_item( $item );
+		}
+		return array( 'bookings' => $out, 'truncated' => $page['truncated'] || ! empty( $found['truncated'] ) );
+	}
+
+	/**
+	 * booking.get (scope read_bookings). One booking of the local company by payload.booking_id. A booking of another
+	 * company, or an unknown id, answers 404 the same way.
+	 *
+	 * @param array $env Verified envelope.
+	 * @return array|WP_Error
+	 */
+	public static function booking_get( $env ) {
+		$id = TZFD_Contract_Projection::booking_id( self::payload( $env ) );
+		if ( ! $id['ok'] ) {
+			return self::refuse( 400, $id['reason'] );
+		}
+		$company = self::local_tenant();
+		if ( $company < 1 || ! class_exists( 'TZFD_Booking_View' ) || ! class_exists( 'TZFD_Stored_Data' ) ) {
+			return self::refuse( 503, 'booking_unavailable' );
+		}
+		global $wpdb;
+		$wpdb->last_error = '';
+		$row = $wpdb->get_row( $wpdb->prepare(
+			'SELECT m.id, m.formid, m.posted_data FROM %i m INNER JOIN %i f ON f.id = m.formid AND f.company_id = %d WHERE m.company_id = %d AND m.id = %d LIMIT 1',
+			$wpdb->prefix . TZFD_Tables::BOOKINGS,
+			$wpdb->prefix . TZFD_Tables::FORMS,
+			$company,
+			$company,
+			$id['value']
+		) );
+		if ( ! empty( $wpdb->last_error ) ) {
+			return self::refuse( 503, 'booking_unavailable' );
+		}
+		if ( ! is_object( $row ) ) {
+			return self::refuse( 404, 'booking_not_found' );
+		}
+		$data = TZFD_Stored_Data::decode_booking( (string) $row->posted_data );
+		if ( null === $data ) {
+			return self::refuse( 503, 'booking_unreadable' );
+		}
+		$items = TZFD_Booking_View::items_from_booking( (int) $row->id, (int) $row->formid, '', '', $data, '0001-01-01', '9999-12-31' );
+		$page  = TZFD_Contract_Projection::page( TZFD_Contract_Projection::sort_raw( $items ), TZFD_Contract_Projection::MAX_LIMIT );
+		$out   = array();
+		foreach ( $page['items'] as $item ) {
+			$out[] = TZFD_Contract_Projection::booking_item( $item );
+		}
+		return array(
+			'booking_id'   => (int) $row->id,
+			'form_id'      => (int) $row->formid,
+			'appointments' => $out,
+			'truncated'    => $page['truncated'],
+		);
+	}
+
+	/**
+	 * report.summary (scope read_reports). Day-by-day appointment counts between payload.from and payload.to (Y-m-d,
+	 * at most 366 days), from the same reader the calendar uses. Counts only. If the scan reaches its row cap the
+	 * counts would be short, so the call is refused (409 range_truncated) rather than answered.
+	 *
+	 * @param array $env Verified envelope.
+	 * @return array|WP_Error
+	 */
+	public static function report_summary( $env ) {
+		$range = TZFD_Contract_Projection::date_range( self::payload( $env ), TZFD_Booking_Report_Summary::MAX_DAYS );
+		if ( ! $range['ok'] ) {
+			return self::refuse( 400, $range['reason'] );
+		}
+		if ( ! class_exists( 'TZFD_Booking_View' ) || ! class_exists( 'TZFD_Booking_Report_Summary' ) ) {
+			return self::refuse( 503, 'report_unavailable' );
+		}
+		$found = TZFD_Booking_View::fetch( $range['from'], $range['to'], 0 );
+		if ( empty( $found['available'] ) ) {
+			return self::refuse( 503, 'report_unavailable' );
+		}
+		if ( ! empty( $found['truncated'] ) ) {
+			return self::refuse( 409, 'range_truncated' );
+		}
+		try {
+			return TZFD_Booking_Report_Summary::summarise( $found['items'], $range['from'], $range['to'] );
+		} catch ( InvalidArgumentException $e ) {
+			return self::refuse( 400, $e->getMessage() );
+		}
+	}
+
+	/** The verified envelope's payload as an array, or an empty array. */
+	private static function payload( $env ) {
+		return isset( $env['payload'] ) && is_array( $env['payload'] ) ? $env['payload'] : array();
 	}
 
 	/**

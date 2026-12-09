@@ -51,12 +51,12 @@ final class TZFD_Agent_Executor {
 
 		$tool = $payload['tool'];
 		if ( in_array( $tool, self::SLOT_TOOLS, true ) ) {
-			$slot = apply_filters( self::SLOT_FILTER, null, $payload );
+			$slot = apply_filters( 'tzfd_agent_slot_state', null, $payload );
 			if ( null === $slot ) { return self::fail( 'availability_unverified' ); }
 			if ( true !== $slot ) { return self::fail( 'slot_changed' ); }
 		}
 		if ( 'follow_up' === $tool ) {
-			$opted = apply_filters( self::OPT_OUT_FILTER, null, $payload );
+			$opted = apply_filters( 'tzfd_agent_opt_out_state', null, $payload );
 			if ( true === $opted ) { return self::fail( 'opted_out' ); }
 			if ( false !== $opted ) { return self::fail( 'opt_out_unverified' ); }
 		}

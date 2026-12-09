@@ -90,7 +90,10 @@ ac_ok( 'no-key: no required item is about the connector', array() === array_filt
 // 5. Absent provider: with no hosted filter registered, a hosted call fails closed and writes nothing.
 ac_reset();
 $C::set_consent( true, 1700000000 );
+// Give the call an allowance so the check reaches the connector step, which is the one under test.
+add_filter( 'tzfd_ai_free_allowance', static function () { return 5; } );
 $absent = $C::hosted_call( 'faq.weekly', array( 'rows' => array() ), 7 );
+unset( $GLOBALS['tzfd_test_filters']['tzfd_ai_free_allowance'] );
 ac_ok( 'absent provider: a hosted call with consent but no connector fails closed', false === $absent['ok'] && 'connector_unavailable' === $absent['error'] );
 ac_ok( 'absent provider: the failed call writes no FAQ or tag', array() === $S::saved_tags() );
 ac_ok( 'absent provider: the review still works and says the connector is optional', false !== strpos( wp_json_encode( $S::missing( array_merge( $complete, array( 'connector_available' => false ) ) ) ), 'Hosted AI connection' ) );

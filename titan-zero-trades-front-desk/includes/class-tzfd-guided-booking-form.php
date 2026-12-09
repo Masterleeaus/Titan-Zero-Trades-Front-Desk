@@ -277,8 +277,8 @@ final class TZFD_Guided_Booking_Form {
             $posted = array_diff_key( (array) $posted, array_flip( array( self::F_SERVICE, self::F_START, self::F_END, self::F_RESOURCE, self::F_TOKEN ) ) );
         }
         $company  = (int) TZFD_Scoped_Store::company_id();
-        $services = apply_filters( self::FILTER_SERVICES, array() );
-        $snapshot = apply_filters( self::FILTER_RESERVATIONS, null, $company );
+        $services = apply_filters( 'tzfd_guided_booking_services', array() );
+        $snapshot = apply_filters( 'tzfd_guided_booking_reservations', null, $company );
         return self::decide(
             $posted,
             is_array( $services ) ? $services : array(),
@@ -304,7 +304,7 @@ final class TZFD_Guided_Booking_Form {
         if ( ! is_string( $html ) || '' === $html || ! self::enabled() ) { return $html; }
 
         $company   = (int) TZFD_Scoped_Store::company_id();
-        $raw       = apply_filters( self::FILTER_SERVICES, array() );
+        $raw       = apply_filters( 'tzfd_guided_booking_services', array() );
         $services  = self::safe_services( $raw );
         $query     = self::text_param( self::P_QUERY );
         $service   = self::service_param( $services );
@@ -314,7 +314,7 @@ final class TZFD_Guided_Booking_Form {
         $offers    = null;
         if ( '' !== $service ) {
             $catalog  = self::safe_catalog( $company );
-            $snapshot = apply_filters( self::FILTER_RESERVATIONS, null, $company );
+            $snapshot = apply_filters( 'tzfd_guided_booking_reservations', null, $company );
             $snapshot = is_array( $snapshot ) ? $snapshot : null;
             $offers   = self::offers( $company, $catalog, $services, $service, $snapshot );
         }

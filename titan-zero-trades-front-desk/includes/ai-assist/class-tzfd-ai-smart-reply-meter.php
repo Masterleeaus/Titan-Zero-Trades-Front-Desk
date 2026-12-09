@@ -33,7 +33,7 @@ final class TZFD_AI_Smart_Reply_Meter {
     public static function monthly_allowance() {
         $limit = self::DEFAULT_MONTHLY_ALLOWANCE;
         if ( function_exists( 'apply_filters' ) ) {
-            $limit = apply_filters( self::FILTER, $limit );
+            $limit = apply_filters( 'tzfd_smart_reply_monthly_allowance', $limit );
         }
         return max( 0, (int) $limit );
     }

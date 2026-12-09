@@ -29,6 +29,7 @@ function wp_safe_redirect( $u ) { throw new RuntimeException( 'redirect:' . $u )
 function wp_die( $m = '', $t = 0 ) { throw new RuntimeException( 'wp_die' ); }
 function admin_url( $p = '' ) { return 'https://example.test/wp-admin/' . $p; }
 function add_query_arg( $args, $url ) { return $url . '?' . http_build_query( $args ); }
+function sanitize_text_field( $s ) { return trim( strip_tags( (string) $s ) ); }
 function sanitize_key( $k ) { return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $k ) ); }
 function esc_html( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES, 'UTF-8' ); }
 function esc_attr( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES, 'UTF-8' ); }

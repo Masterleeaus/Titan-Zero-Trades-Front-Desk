@@ -185,6 +185,11 @@ B="$URL" TZFD_RT_ADMIN_PASS="$TZFD_RT_ADMIN_PASS" TZFD_RT_SUB_PASS="$TZFD_RT_SUB
 INSIGHTS_RC=${PIPESTATUS[0]}
 [ "$INSIGHTS_RC" -eq 0 ] || echo "FAIL monthly-insights-http -- exit status $INSIGHTS_RC" | tee -a "$LOG"
 
+echo "--- guided booking core (guided-booking-runtime-tests.php, issue #440)"
+$WP_CLI --allow-root --path="$WP_ROOT" eval-file "$HERE/guided-booking-runtime-tests.php" --user=1 2>&1 | tee -a "$LOG"
+echo "--- guided booking form: panel, confirmation, submit gate, REST nonce, tenants (guided-booking-form-runtime-tests.php, issue #441)"
+$WP_CLI --allow-root --path="$WP_ROOT" eval-file "$HERE/guided-booking-form-runtime-tests.php" --user=1 2>&1 | tee -a "$LOG"
+
 # Destructive: last, in its own process.
 echo "--- opt-in uninstall (uninstall-wipe-check.php)"
 $WP_CLI --allow-root --path="$WP_ROOT" eval-file "$HERE/uninstall-wipe-check.php" --user=1 2>/dev/null | tee -a "$LOG"

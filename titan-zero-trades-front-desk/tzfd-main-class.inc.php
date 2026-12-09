@@ -2054,6 +2054,14 @@ public function render_form_admin( $atts ) {
             echo esc_html__( 'This booking form is not configured correctly. Please ask an administrator to check its fields.', 'titan-zero-trades-front-desk' );
             exit;
         }
+        // Guided booking confirmation and the service finder field, checked before anything is saved (issue #441).
+        // 'pass' and 'ready' continue unchanged; 'confirm' and 'refuse' end the request with the HTML built there.
+        require_once __DIR__ . '/includes/class-tzfd-guided-booking-form.php';
+        $tzfd_guided = TZFD_Guided_Booking_Form::gate( $posted_items );
+        if ( 'pass' !== $tzfd_guided['status'] && 'ready' !== $tzfd_guided['status'] ) {
+            echo $tzfd_guided['html']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built with esc_html and esc_attr in TZFD_Guided_Booking_Form.
+            exit;
+        }
         $fields = array();
 
         $apps = $this->extract_appointments($tzfd_form_data[0], $posted_items, $sequence);

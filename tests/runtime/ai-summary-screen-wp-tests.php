@@ -103,13 +103,9 @@ unset( $_GET['enquiry'] );
 tzfd_ass_ok( 'tenant: screen reports not found for another company enquiry', false !== strpos( $ass_other_html, 'Enquiry not found.' ) && false === strpos( $ass_other_html, 'Other company enquiry' ) );
 
 // ---- Access: a user without tz_fd_access is refused -----------------------------------------------------------
-$ass_sub = get_users( array( 'role' => 'subscriber', 'number' => 1, 'fields' => 'ID' ) );
-if ( empty( $ass_sub ) ) {
-	$ass_sub_id = wp_insert_user( array( 'user_login' => 'summary_check_' . wp_generate_password( 6, false ), 'user_pass' => wp_generate_password( 24 ), 'role' => 'subscriber' ) );
-	$ass_sub_id = is_wp_error( $ass_sub_id ) ? 0 : (int) $ass_sub_id;
-} else {
-	$ass_sub_id = (int) $ass_sub[0];
-}
+// A fresh subscriber with no grants. Do not reuse an existing subscriber: earlier steps may have granted one tz_fd_access.
+$ass_sub_id = wp_insert_user( array( 'user_login' => 'summary_noaccess_' . wp_generate_password( 6, false ), 'user_pass' => wp_generate_password( 24 ), 'role' => 'subscriber' ) );
+$ass_sub_id = is_wp_error( $ass_sub_id ) ? 0 : (int) $ass_sub_id;
 wp_set_current_user( $ass_sub_id );
 $ass_refused = false;
 add_filter( 'wp_die_handler', function () { return function () { throw new RuntimeException( 'refused' ); }; } );

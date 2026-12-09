@@ -66,6 +66,17 @@ final class TZFD_Outbox {
         return null !== TZFD_Addon_Records::get( self::ADDON, self::KIND_OPTOUT, $ref );
     }
 
+    /**
+     * Removes this company's opt-out for a contact (START). Returns true when no opt-out row remains for the company.
+     * An opt-out row written for another company, or a legacy row with company 0, is not touched here.
+     */
+    public static function opt_in( $contact ) {
+        if ( ! is_string( $contact ) || '' === $contact || ! TZFD_Addon_Records::has_company_context() ) { return false; }
+        $ref = self::optout_ref( $contact );
+        TZFD_Addon_Records::delete( self::ADDON, self::KIND_OPTOUT, $ref );
+        return null === TZFD_Addon_Records::get( self::ADDON, self::KIND_OPTOUT, $ref );
+    }
+
     /** Recognises the standard opt-out keywords sent as a whole message. */
     public static function is_stop_keyword( $text ) {
         $text = strtoupper( trim( preg_replace( '/\s+/', ' ', (string) $text ) ) );

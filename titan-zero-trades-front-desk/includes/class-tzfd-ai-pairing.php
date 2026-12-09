@@ -137,6 +137,11 @@ final class TZFD_AI_Pairing {
             return self::result( 'invalid_response', array( 'reason' => 'endpoint_invalid' ) );
         }
 
+        // Refuse before anything is stored: the connector must accept the endpoint, site and secret, or the old connection stays.
+        if ( ! TZFD_AI_Connector::accepts( $feature, $site_id, $secret ) ) {
+            return self::result( 'invalid_response', array( 'reason' => 'endpoint_rejected' ) );
+        }
+
         // connect() verifies the signature, timestamp, nonce, site, company, lifetime and replay, then stores the pairing.
         $v = TZFD_Central_Tenant::connect( $response_body, $headers, $site_id, $secret, time() );
         $response_body = '';

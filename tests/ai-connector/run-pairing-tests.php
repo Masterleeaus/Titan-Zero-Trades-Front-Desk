@@ -391,6 +391,16 @@ use_endpoint( ENDPOINT );
 add_filter( 'tzfd_ai_feature_hosts', function () { return 'superchargedat.work'; } );
 check( 'K10 a non-array filter result allows nothing', array() === TZFD_AI_Pairing::feature_hosts() && refused_feature( 'https://superchargedat.work/api/tzfd/ai', false ) );
 
+// ---- K2. The connector pre-check refuses before anything is stored ----
+reset_state();
+use_endpoint( ENDPOINT );
+$good_secret = $GLOBALS['tz_store'];
+check( 'K11 accepts() is true for an https endpoint, a valid site id and a 32+ character secret', TZFD_AI_Connector::accepts( FEATURE, 'site-1', $good_secret ) );
+check( 'K11b accepts() refuses an http endpoint', ! TZFD_AI_Connector::accepts( 'http://superchargedat.work/api/tzfd/ai', 'site-1', $good_secret ) );
+check( 'K11c accepts() refuses a short secret', ! TZFD_AI_Connector::accepts( FEATURE, 'site-1', 'short' ) );
+check( 'K11d accepts() refuses a bad site id', ! TZFD_AI_Connector::accepts( FEATURE, 'bad site id!', $good_secret ) );
+check( 'K11e accepts() writes nothing', null === stored_record() && '' === stored_endpoint() && '' === stored_secret() );
+
 // ---- I. Constants win over filters (defined last: a constant can be set only once) ----
 define( 'TZFD_AI_PAIRING_ENDPOINT', ENDPOINT );
 define( 'TZFD_CENTRAL_SITE_SECRET', $GLOBALS['tz_store'] );

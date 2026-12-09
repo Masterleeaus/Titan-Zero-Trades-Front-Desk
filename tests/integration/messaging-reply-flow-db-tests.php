@@ -293,7 +293,7 @@ $replayed = signed_reply( 'evt-rp1', 'quote please', 'site-key-1', 'customer_ini
 $first  = deliver( $replayed );
 $second = deliver( $replayed );
 tz_check( 'the first delivery of a signed reply is accepted', 200 === $first['status'] );
-tz_check( 'an exact replay of the same signed request is refused (401, replay)', 401 === $second['status'] && 'tzfd_messaging_replay' === $second['code'] );
+tz_check( 'an exact replay of the same signed request is acknowledged (200, replayed) and writes nothing (#188)', 200 === $second['status'] && true === ( $second['data']['replayed'] ?? false ) );
 
 // ---- Double-send prevention -----------------------------------------------------------------------------------
 

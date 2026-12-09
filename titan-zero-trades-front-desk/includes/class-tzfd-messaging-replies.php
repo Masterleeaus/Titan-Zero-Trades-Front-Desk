@@ -73,11 +73,8 @@ final class TZFD_Messaging_Replies {
         }
         $result = self::process( $event['company_id'], $event['provider'], $event['event_id'], $event['from'], $event['body'], $event['consent'] );
         if ( is_wp_error( $result ) ) {
-            // A write failed and the provider will retry. Release the claim only for a 503, so the retry is processed.
-            // A 403 or 400 keeps the claim, so a refused request cannot be replayed.
-            if ( 503 === ( is_array( $result->data ) ? (int) ( $result->data['status'] ?? 0 ) : 0 ) ) {
-                TZFD_Signed_Request::release_signature( $signature );
-            }
+            // A failed write wrote nothing, so release the claim and let the provider's retry be processed (issue #188).
+            TZFD_Signed_Request::release_signature( $signature );
             return $result;
         }
         return new WP_REST_Response( $result, 200 );

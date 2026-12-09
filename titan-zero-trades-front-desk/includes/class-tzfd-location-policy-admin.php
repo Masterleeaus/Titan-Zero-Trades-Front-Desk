@@ -32,8 +32,9 @@ final class TZFD_Location_Policy_Admin {
 		$mode = isset( $_POST['mode'] ) ? sanitize_key( wp_unslash( $_POST['mode'] ) ) : '';
 		if ( ! in_array( $mode, array( 'enable', 'disable' ), true ) ) { self::back( 'unknown_mode' ); }
 		$ids = array();
-		if ( isset( $_POST['rule_ids'] ) && is_array( $_POST['rule_ids'] ) ) {
-			foreach ( array_slice( wp_unslash( $_POST['rule_ids'] ), 0, self::MAX + 1 ) as $raw ) {
+		$raw_ids = isset( $_POST['rule_ids'] ) ? wp_unslash( $_POST['rule_ids'] ) : null;
+		if ( is_array( $raw_ids ) ) {
+			foreach ( array_slice( $raw_ids, 0, self::MAX + 1 ) as $raw ) {
 				if ( is_string( $raw ) ) { $ids[] = sanitize_text_field( $raw ); }
 			}
 		}

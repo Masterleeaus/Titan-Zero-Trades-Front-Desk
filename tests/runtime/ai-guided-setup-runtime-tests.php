@@ -109,8 +109,10 @@ tzfd_ais_ok( 'ai-setup: review lists the suggestions', false !== strpos( $ais_ht
 tzfd_ais_ok( 'ai-setup: each FAQ suggestion has its question text', false !== strpos( $ais_html, 'FAQ: Do you offer Gutter cleaning?' ) && false !== strpos( $ais_html, 'FAQ: Do you offer Pipe relining?' ) );
 tzfd_ais_ok( 'ai-setup: the review posts the ai_setup action and the nonce', false !== strpos( $ais_html, 'name="tz_fd_setup_action" value="ai_setup"' ) && false !== strpos( $ais_html, 'name="tz_fd_setup_nonce"' ) );
 // The action is escaped by esc_url() and then by wp_kses(), and the entity for "&" differs between WordPress versions
-// ("&#038;" or "&amp;"). Accept either spelling; the page and the step are what the check is about.
-tzfd_ais_ok( 'ai-setup: the review form posts back to the setup review step', 1 === preg_match( '/action="[^"]*admin\.php\?page=tzfd-setup(?:&amp;|&#038;|&)step=9"/', $ais_html ) );
+// ("&#038;", "&#38;" or "&amp;"). Decode the attribute and compare the URL itself, so every spelling of "&" is accepted
+// and nothing else is. The page and the step are what the check is about.
+$ais_action = preg_match( '/<form[^>]*\saction="([^"]*)"/', $ais_html, $ais_m ) ? html_entity_decode( $ais_m[1], ENT_QUOTES | ENT_HTML5, 'UTF-8' ) : '';
+tzfd_ais_ok( 'ai-setup: the review form posts back to the setup review step', 1 === preg_match( '/admin\.php\?page=tzfd-setup&step=9$/', $ais_action ), 'action=' . $ais_action );
 
 // 2. The tick boxes: one per FAQ, none for the tag, none for the greeting.
 tzfd_ais_ok( 'ai-setup: exactly two tick boxes, one per FAQ', 2 === substr_count( $ais_html, 'name="ai_pick[]"' ) );

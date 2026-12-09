@@ -467,7 +467,7 @@ final class TZFD_Guided_Booking_Form {
 
     private static function text_param( $name ) {
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only panel state; every value is validated against the owner's data before use.
-        $raw = isset( $_GET[ $name ] ) ? wp_unslash( $_GET[ $name ] ) : '';
+        $raw = isset( $_GET[ $name ] ) ? sanitize_text_field( wp_unslash( $_GET[ $name ] ) ) : '';
         if ( ! is_string( $raw ) ) { return ''; }
         $raw = trim( preg_replace( '/[\x00-\x1F\x7F]/', ' ', $raw ) );
         return function_exists( 'mb_substr' ) ? mb_substr( $raw, 0, 1000 ) : substr( $raw, 0, 1000 );

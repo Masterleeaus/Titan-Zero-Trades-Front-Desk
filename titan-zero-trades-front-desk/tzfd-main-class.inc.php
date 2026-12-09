@@ -1659,8 +1659,8 @@ public function render_form_admin( $atts ) {
         if ( $user_id < 1 ) { return false; }
         $saved_id = $this->item;
         $this->setID( $calid );
-        $access_ids = TZFD_Access_List::decode( $this->get_option( 'tz_fd_user_access', '' ) );
-        $allowed = current_user_can( 'tz_fd_access' ) || in_array( $user_id, $access_ids, true );
+        // The delegated list (tz_fd_user_access) never grants on its own: the page capability is required (issue #189).
+        $allowed = current_user_can( 'tz_fd_access' );
         $this->setID( $saved_id );
         return $allowed;
     }

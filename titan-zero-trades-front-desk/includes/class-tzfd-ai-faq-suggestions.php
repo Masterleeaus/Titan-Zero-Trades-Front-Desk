@@ -93,7 +93,7 @@ final class TZFD_Ai_Faq_Suggestions {
 	/** Review screen: each pending proposal can be edited, approved (published through the builder) or rejected. */
 	public static function render_page() {
 		if ( ! current_user_can( TZFD_Ai_Knowledge_Builder::EDIT_CAP ) ) {
-			wp_die( esc_html__( 'You are not allowed to review FAQ suggestions.', 'titan-zero-trades-front-desk' ), 403 );
+			wp_die( esc_html__( 'You are not allowed to review FAQ suggestions.', 'titan-zero-trades-front-desk' ), '', array( 'response' => 403 ) );
 		}
 		$cid    = TZFD_Scoped_Store::company_id();
 		$notice = isset( $_GET['tzfd_faq'] ) ? sanitize_key( wp_unslash( $_GET['tzfd_faq'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
@@ -131,7 +131,7 @@ final class TZFD_Ai_Faq_Suggestions {
 	/** Handles approve and reject. Capability and nonce are checked before anything is read or changed. */
 	public static function handle_decide() {
 		if ( ! current_user_can( TZFD_Ai_Knowledge_Builder::EDIT_CAP ) ) {
-			wp_die( esc_html__( 'You are not allowed to review FAQ suggestions.', 'titan-zero-trades-front-desk' ), 403 );
+			wp_die( esc_html__( 'You are not allowed to review FAQ suggestions.', 'titan-zero-trades-front-desk' ), '', array( 'response' => 403 ) );
 		}
 		check_admin_referer( self::NONCE );
 		$cid      = TZFD_Scoped_Store::company_id();

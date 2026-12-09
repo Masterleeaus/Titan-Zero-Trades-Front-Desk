@@ -49,14 +49,14 @@ final class TZFD_Messaging_Replies {
         ) );
     }
 
-    /** Permission step. Verifies the signature and claims it once. Fails closed without a credentials resolver. */
+    /**
+     * Permission step. Verifies the signature only; fails closed without a credentials resolver. The replay claim is
+     * taken in receive(), after verification, so that a replay is answered (200, replayed) like the other signed endpoints.
+     */
     public static function authorise( $request ) {
         $event = self::verified_event( $request, time() );
         if ( null === $event ) {
             return new WP_Error( 'tzfd_messaging_unauthorised', __( 'Invalid messaging request.', 'titan-zero-trades-front-desk' ), array( 'status' => 401 ) );
-        }
-        if ( ! TZFD_Signed_Request::claim_signature( (string) $request->get_header( 'x-tzfd-signature' ) ) ) {
-            return new WP_Error( 'tzfd_messaging_replay', __( 'This request was already received.', 'titan-zero-trades-front-desk' ), array( 'status' => 401 ) );
         }
         return true;
     }
@@ -66,8 +66,17 @@ final class TZFD_Messaging_Replies {
         if ( null === $event ) {
             return new WP_Error( 'tzfd_messaging_unauthorised', __( 'Invalid messaging request.', 'titan-zero-trades-front-desk' ), array( 'status' => 401 ) );
         }
+        // Atomic claim before any write. A replay is acknowledged and nothing is written again (issue #188).
+        $signature = (string) $request->get_header( 'x-tzfd-signature' );
+        if ( ! TZFD_Signed_Request::claim_signature( $signature ) ) {
+            return new WP_REST_Response( array( 'ok' => true, 'replayed' => true ), 200 );
+        }
         $result = self::process( $event['company_id'], $event['provider'], $event['event_id'], $event['from'], $event['body'], $event['consent'] );
-        if ( is_wp_error( $result ) ) { return $result; }
+        if ( is_wp_error( $result ) ) {
+            // A failed write (for example an opt-out that could not be saved) releases the claim, so the provider's retry is processed.
+            TZFD_Signed_Request::release_signature( $signature );
+            return $result;
+        }
         return new WP_REST_Response( $result, 200 );
     }
 

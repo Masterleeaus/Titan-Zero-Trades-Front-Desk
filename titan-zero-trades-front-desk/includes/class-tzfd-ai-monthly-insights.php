@@ -244,7 +244,7 @@ final class TZFD_Ai_Monthly_Insights {
 	 */
 	public static function render_page() {
 		if ( ! current_user_can( 'tz_fd_access' ) ) {
-			wp_die( esc_html__( 'You are not allowed to view this page.', 'titan-zero-trades-front-desk' ), 403 );
+			wp_die( esc_html__( 'You are not allowed to view this page.', 'titan-zero-trades-front-desk' ), '', array( 'response' => 403 ) );
 		}
 		global $wpdb;
 		$requested = isset( $_GET['month'] ) ? sanitize_text_field( wp_unslash( $_GET['month'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only month filter.

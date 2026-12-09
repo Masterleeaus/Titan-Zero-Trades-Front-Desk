@@ -80,9 +80,14 @@ if [[ -n "${SECRET:-}" ]]; then
   fi
   # -sS shows a curl error (e.g. connection refused) on stderr instead of a bare 000; --max-time stops a hang.
   signed() { curl -sS --max-time 30 -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -H "X-TZFD-Timestamp: $ts" -H "X-TZFD-Signature: $sig" -d "$body" "$B/?rest_route=/titan-zero-front-desk/v1/missed-call" 2>&1 | tr '\n' ' '; }
-  first=$(signed); second=$(signed)
+  first=$(signed)
+  # The replay is answered 200 with replayed:true, the same contract as the other signed endpoints (issue #188),
+  # and nothing is written for it. A replay that comes back without that marker counts as accepted again.
+  replay_out="$(mktemp)"
+  second=$(curl -s --max-time 30 -o "$replay_out" -w '%{http_code}' -X POST -H 'Content-Type: application/json' -H "X-TZFD-Timestamp: $ts" -H "X-TZFD-Signature: $sig" -d "$body" "$B/?rest_route=/titan-zero-front-desk/v1/missed-call" || true)
   if [[ "$first" =~ ^2 ]]; then report PASS "missed-call, valid signature accepted first time" "HTTP $first"; else report FAIL "missed-call, valid signature rejected" "HTTP $first"; fi
-  if [[ "$second" =~ ^4 ]]; then report PASS "missed-call, replayed signature refused" "HTTP $second"; else report FAIL "missed-call, replayed signature accepted" "HTTP $second"; fi
+  if [[ "$second" = 200 ]] && grep -q '"replayed":true' "$replay_out"; then report PASS "missed-call, replayed signature answered as replayed, not applied" "HTTP $second, replayed:true"; else report FAIL "missed-call, replayed signature accepted" "HTTP $second"; fi
+  rm -f "$replay_out"
 else
   report SKIP "missed-call signed replay" "SECRET not set"
 fi

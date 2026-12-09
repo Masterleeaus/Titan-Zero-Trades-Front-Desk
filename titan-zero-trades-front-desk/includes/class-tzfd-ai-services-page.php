@@ -54,7 +54,7 @@ final class TZFD_AI_Services_Page {
     /** Forget the cached hosted entitlement on this site. Local data and features are untouched. */
     public static function handle_local_downgrade() {
         if ( ! current_user_can( 'tz_fd_access' ) ) {
-            wp_die( esc_html__( 'You are not allowed to change AI Services.', 'titan-zero-trades-front-desk' ), 403 );
+            wp_die( esc_html__( 'You are not allowed to change AI Services.', 'titan-zero-trades-front-desk' ), '', array( 'response' => 403 ) );
         }
         check_admin_referer( self::NONCE );
         delete_option( TZFD_AI_Services::OPTION );
@@ -180,7 +180,7 @@ final class TZFD_AI_Services_Page {
 
     public static function render() {
         if ( ! current_user_can( 'tz_fd_access' ) ) {
-            wp_die( esc_html__( 'You are not allowed to view this page.', 'titan-zero-trades-front-desk' ), 403 );
+            wp_die( esc_html__( 'You are not allowed to view this page.', 'titan-zero-trades-front-desk' ), '', array( 'response' => 403 ) );
         }
         $payload  = get_option( TZFD_AI_Services::OPTION, null );
         $resolved = TZFD_AI_Services::resolve( $payload );
@@ -542,7 +542,7 @@ final class TZFD_AI_Services_Page {
     /** Capability and nonce check for every connector form. Stops the request when either fails. */
     private static function guard_connector_request() {
         if ( ! current_user_can( 'tz_fd_access' ) ) {
-            wp_die( esc_html__( 'You are not allowed to change AI Services.', 'titan-zero-trades-front-desk' ), 403 );
+            wp_die( esc_html__( 'You are not allowed to change AI Services.', 'titan-zero-trades-front-desk' ), '', array( 'response' => 403 ) );
         }
         check_admin_referer( self::CONNECTOR_NONCE );
     }

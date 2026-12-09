@@ -29,7 +29,8 @@ $tzfd_current_user_access = current_user_can('tz_fd_access');
 $tzfd_calendar_access_ids = TZFD_Access_List::decode(
     $this->get_option( 'tz_fd_user_access', serialize( array() ) )
 );
-if ( ! is_admin() || ( ! $tzfd_current_user_access && ! in_array( (int) $current_user->ID, $tzfd_calendar_access_ids, true ) ) )
+// The page capability is required. A delegated list (tz_fd_user_access) never opens the screen on its own (issue #189).
+if ( ! is_admin() || ! $tzfd_current_user_access )
 {
     echo esc_html__( 'Direct access not allowed.', 'titan-zero-trades-front-desk' );
     exit;

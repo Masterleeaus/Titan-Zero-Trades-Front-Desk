@@ -73,7 +73,7 @@ function tzfd_la_clear_post() {
 }
 
 $tzfd_inc = WP_PLUGIN_DIR . '/titan-zero-trades-front-desk/includes/';
-foreach ( array( 'class-tzfd-delegated-roles.php', 'class-tzfd-location-registry.php', 'class-tzfd-location-store.php', 'class-tzfd-staff-access.php', 'class-tzfd-staff-access-admin.php', 'class-tzfd-location-admin.php' ) as $tzfd_file ) {
+foreach ( array( 'class-tzfd-delegated-roles.php', 'class-tzfd-location-registry.php', 'class-tzfd-location-store.php', 'class-tzfd-staff-access.php', 'class-tzfd-staff-access-admin.php', 'class-tzfd-location-admin.php', 'class-tzfd-location-policy.php', 'class-tzfd-location-policy-store.php', 'class-tzfd-location-policy-admin.php' ) as $tzfd_file ) {
 	if ( ! is_readable( $tzfd_inc . $tzfd_file ) ) {
 		tzfd_la_ok( 'location-admin: class file readable', false, $tzfd_file . ' not found in the active plugin' );
 		exit( 1 );
@@ -86,7 +86,7 @@ $SA  = 'TZFD_Staff_Access';
 $ST  = 'TZFD_Location_Store';
 $co  = '1'; // The site's single business (TZFD_Scoped_Store::company_id()).
 $now = time();
-$opt = array( 'tzfd_locations_' . $co, 'tzfd_location_log_' . $co, 'tzfd_staff_access_g_' . $co, 'tzfd_staff_access_l_' . $co );
+$opt = array( 'tzfd_locations_' . $co, 'tzfd_location_log_' . $co, 'tzfd_staff_access_g_' . $co, 'tzfd_staff_access_l_' . $co, 'tzfd_location_policy_' . $co, 'tzfd_location_policy_log_' . $co, 'tzfd_location_policy_2', 'tzfd_location_policy_log_2' );
 
 $admins = get_users( array( 'role' => 'administrator', 'number' => 1, 'fields' => 'ID' ) );
 $admin  = empty( $admins ) ? 0 : (int) $admins[0];
@@ -198,6 +198,109 @@ $x = $SA::assign( $co, $admin, true, array( 'company_id' => $co, 'user_id' => $s
 tzfd_la_ok( 'location-admin: a grant in this company to another company\'s location is refused', false === $x['ok'] && 'unknown_location' === $x['code'], $x['code'] );
 delete_option( 'tzfd_locations_2' );
 delete_option( 'tzfd_location_log_2' );
+
+// 8b. Negative cases (issue #362, closure checklist): a subscriber cannot write through either handler, and a
+// location from another company is not shown on this company's detail view.
+$before_locations = wp_json_encode( $ST::locations( $co )['locations'] );
+wp_set_current_user( $sub );
+tzfd_la_post( 'tzfd_location_save', array( 'mode' => 'create', 'location_id' => 'loc-sub', 'name' => 'Sneaky', 'timezone' => 'UTC' ) );
+$q = tzfd_la_run( array( $LA, 'handle_save' ) );
+tzfd_la_ok( 'location-admin: a subscriber cannot create a location through the save handler', isset( $q['die'] ) && wp_json_encode( $ST::locations( $co )['locations'] ) === $before_locations, wp_json_encode( $q ) );
+tzfd_la_post( 'tzfd_location_status', array( 'location_id' => 'loc-n1', 'status_action' => 'archive' ) );
+$q = tzfd_la_run( array( $LA, 'handle_status' ) );
+tzfd_la_ok( 'location-admin: a subscriber cannot archive a location through the status handler', isset( $q['die'] ) && 'active' === $ST::locations( $co )['locations'][0]['status'], wp_json_encode( $q ) );
+tzfd_la_clear_post();
+wp_set_current_user( $admin );
+$_GET['location'] = 'loc-x1';
+ob_start();
+$LA::render();
+$foreign = ob_get_clean();
+tzfd_la_ok( 'location-admin: another company\'s location id shows as not registered on this detail view', false !== strpos( $foreign, 'That location is not registered.' ) && false === strpos( $foreign, 'Other business site' ) );
+unset( $_GET['location'] );
+
+// 9. Bulk enable and disable of location policy rules (issue #363, T2). One admin-post caller, its own
+// capability and nonce, one atomic write, and company scope from the tenant, not the form.
+$PS = 'TZFD_Location_Policy_Store';
+$PA = 'TZFD_Location_Policy_Admin';
+$rule_of = function ( $id, $company, $enabled ) {
+	return array( 'id' => $id, 'company_id' => $company, 'location_id' => '*', 'services' => array( '*' ), 'min_amount_minor' => null, 'action' => 'require_approval', 'staff_ids' => array(), 'enabled' => $enabled );
+};
+$PS::save_rules( $co, array( $rule_of( 'pr-1', $co, true ), $rule_of( 'pr-2', $co, false ) ) );
+$PS::save_rules( '2', array( $rule_of( 'pr-x', '2', true ) ) );
+$enabled_of = function ( $company, $id ) use ( $PS ) {
+	foreach ( $PS::rules( $company ) as $r ) { if ( $r['id'] === $id ) { return $r['enabled']; } }
+	return null;
+};
+$cross = null;
+try { $PS::save_rules( $co, array( $rule_of( 'pr-9', '2', true ) ) ); } catch ( InvalidArgumentException $e ) { $cross = $e->getMessage(); }
+tzfd_la_ok( 'policy-bulk: a rule from another company is refused by the store and nothing is saved', 'cross_company_rule' === $cross && null === $enabled_of( $co, 'pr-9' ), (string) $cross );
+
+// Gate: a subscriber (no manage_options) is refused before any write, and the rule keeps its state.
+wp_set_current_user( $sub );
+tzfd_la_post( 'tzfd_policy_bulk', array( 'mode' => 'disable', 'rule_ids' => array( 'pr-1' ) ) );
+$q = tzfd_la_run( array( $PA, 'handle_bulk' ) );
+tzfd_la_ok( 'policy-bulk: a subscriber without the capability is refused with a 403 and nothing changes', isset( $q['die'] ) && true === $enabled_of( $co, 'pr-1' ), wp_json_encode( $q ) );
+tzfd_la_clear_post();
+wp_set_current_user( $admin );
+
+// Nonce: a forged nonce is refused before any write.
+$_POST = array( 'mode' => 'disable', 'rule_ids' => array( 'pr-1' ), '_wpnonce' => 'forged' );
+$_REQUEST = $_POST;
+$q = tzfd_la_run( array( $PA, 'handle_bulk' ) );
+tzfd_la_ok( 'policy-bulk: a bad nonce is refused before any write', isset( $q['die'] ) && true === $enabled_of( $co, 'pr-1' ), wp_json_encode( $q ) );
+tzfd_la_clear_post();
+
+// Happy path: disable one selected rule in one write; the other rule is untouched.
+tzfd_la_post( 'tzfd_policy_bulk', array( 'mode' => 'disable', 'rule_ids' => array( 'pr-1' ) ) );
+$q = tzfd_la_run( array( $PA, 'handle_bulk' ) );
+tzfd_la_ok( 'policy-bulk: admin disables a selected rule through the handler', 'policy_disabled' === ( $q['tzfd_location_notice'] ?? '' ) && false === $enabled_of( $co, 'pr-1' ), wp_json_encode( $q ) );
+tzfd_la_ok( 'policy-bulk: a rule that was not selected keeps its state', false === $enabled_of( $co, 'pr-2' ) );
+
+// Atomic refusal: one unknown id in the batch refuses the whole batch; the selected valid rule is not changed.
+tzfd_la_post( 'tzfd_policy_bulk', array( 'mode' => 'enable', 'rule_ids' => array( 'pr-1', 'pr-missing' ) ) );
+$q = tzfd_la_run( array( $PA, 'handle_bulk' ) );
+tzfd_la_ok( 'policy-bulk: a batch with an unknown id is refused and writes nothing', 'policy_refused_unknown_rule_ids' === ( $q['tzfd_location_notice'] ?? '' ) && false === $enabled_of( $co, 'pr-1' ), wp_json_encode( $q ) );
+
+// Other tenant: a rule that belongs to company 2 cannot be changed from company 1's screen.
+tzfd_la_post( 'tzfd_policy_bulk', array( 'mode' => 'disable', 'rule_ids' => array( 'pr-x' ) ) );
+$q = tzfd_la_run( array( $PA, 'handle_bulk' ) );
+tzfd_la_ok( 'policy-bulk: another company\'s rule id is refused as unknown', 'policy_refused_unknown_rule_ids' === ( $q['tzfd_location_notice'] ?? '' ) && true === $enabled_of( '2', 'pr-x' ), wp_json_encode( $q ) );
+
+// Input limits and modes: empty batch, duplicate ids, unknown mode, and array values are refused.
+tzfd_la_post( 'tzfd_policy_bulk', array( 'mode' => 'enable', 'rule_ids' => array() ) );
+$q = tzfd_la_run( array( $PA, 'handle_bulk' ) );
+tzfd_la_ok( 'policy-bulk: an empty batch is refused', 'policy_refused_bulk_size_out_of_range' === ( $q['tzfd_location_notice'] ?? '' ), wp_json_encode( $q ) );
+tzfd_la_post( 'tzfd_policy_bulk', array( 'mode' => 'enable', 'rule_ids' => array( 'pr-2', 'pr-2' ) ) );
+$q = tzfd_la_run( array( $PA, 'handle_bulk' ) );
+tzfd_la_ok( 'policy-bulk: duplicate ids are refused', 'policy_refused_duplicate_bulk_rule_id' === ( $q['tzfd_location_notice'] ?? '' ) && false === $enabled_of( $co, 'pr-2' ), wp_json_encode( $q ) );
+tzfd_la_post( 'tzfd_policy_bulk', array( 'mode' => 'delete', 'rule_ids' => array( 'pr-2' ) ) );
+$q = tzfd_la_run( array( $PA, 'handle_bulk' ) );
+tzfd_la_ok( 'policy-bulk: an unknown mode is refused', 'unknown_mode' === ( $q['tzfd_location_notice'] ?? '' ), wp_json_encode( $q ) );
+tzfd_la_post( 'tzfd_policy_bulk', array( 'mode' => 'enable', 'rule_ids' => array( array( 'pr-2' ) ) ) );
+$q = tzfd_la_run( array( $PA, 'handle_bulk' ) );
+tzfd_la_ok( 'policy-bulk: a nested array as an id is dropped, so the batch is empty and refused', 'policy_refused_bulk_size_out_of_range' === ( $q['tzfd_location_notice'] ?? '' ), wp_json_encode( $q ) );
+
+// Enable through the handler, then the log: ids and action only, no rule values.
+tzfd_la_post( 'tzfd_policy_bulk', array( 'mode' => 'enable', 'rule_ids' => array( 'pr-1' ) ) );
+$q = tzfd_la_run( array( $PA, 'handle_bulk' ) );
+tzfd_la_ok( 'policy-bulk: admin enables a selected rule through the handler', 'policy_enabled' === ( $q['tzfd_location_notice'] ?? '' ) && true === $enabled_of( $co, 'pr-1' ), wp_json_encode( $q ) );
+$plog = $PS::log( $co );
+tzfd_la_ok( 'policy-bulk: the log records the action, actor and rule id', ! empty( $plog ) && 'policy_bulk_enable' === $plog[0]['action'] && (int) $admin === (int) $plog[0]['actor_id'] && array( 'pr-1' ) === $plog[0]['rule_ids'] );
+tzfd_la_ok( 'policy-bulk: the log holds no rule values', false === strpos( wp_json_encode( $plog ), 'require_approval' ) );
+tzfd_la_ok( 'policy-bulk: policy rules are stored with autoload off', in_array( $wpdb->get_var( $wpdb->prepare( "SELECT autoload FROM {$wpdb->options} WHERE option_name = %s", 'tzfd_location_policy_' . $co ) ), array( 'no', 'off' ), true ) );
+
+// Screen: the Locations list shows the policy section with a checkbox per rule for this company only.
+$_GET = array();
+ob_start();
+$LA::render();
+$policy_screen = ob_get_clean();
+tzfd_la_ok( 'policy-bulk: the Locations screen shows the rule checkboxes', false !== strpos( $policy_screen, 'name="rule_ids[]" value="pr-1"' ) && false === strpos( $policy_screen, 'pr-x' ) );
+
+$PS::save_rules( '2', array() );
+delete_option( 'tzfd_location_policy_2' );
+delete_option( 'tzfd_location_policy_log_2' );
+delete_option( 'tzfd_location_policy_' . $co );
+delete_option( 'tzfd_location_policy_log_' . $co );
 
 // Restore the options this test touched, remove the disposable user, and clear request state.
 foreach ( $opt as $k ) {

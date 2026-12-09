@@ -53,6 +53,7 @@ function tzfd_standalone_run( $file ) {
 		'class-tzfd-location-policy.php',
 		'class-tzfd-location-registry.php',
 		'class-tzfd-recurring-local-times.php',
+		'class-tzfd-recurring-series.php',
 		'class-tzfd-booking-reports.php',
 		'class-tzfd-customer-segments.php',
 		'class-tzfd-workspace-customer-owner.php',

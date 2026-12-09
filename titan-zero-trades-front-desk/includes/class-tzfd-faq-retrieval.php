@@ -451,7 +451,7 @@ final class TZFD_FAQ_Retrieval {
             'question' => $question,
             'answer'   => $answer,
             'keywords' => self::term_list( $raw['keywords'] ?? array() ),
-            'exclude'  => self::term_list( $raw['exclude'] ?? array() ),
+            'exclude'  => self::term_list( $raw['exclude'] ?? array() ), // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude -- FAQ entry key, not a get_posts() argument; stored data keeps this name.
             'approved' => in_array( $raw['approved'] ?? false, array( true, 1, '1', 'true', 'on' ), true ),
         );
     }

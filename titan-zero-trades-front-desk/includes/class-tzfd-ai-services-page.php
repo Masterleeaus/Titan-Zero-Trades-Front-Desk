@@ -220,6 +220,8 @@ final class TZFD_AI_Services_Page {
                                 esc_html_e( 'None recorded. Hosted processing stays off until you agree to it.', 'titan-zero-trades-front-desk' );
                             }
                         ?></td></tr>
+                    <tr><th scope="row"><?php esc_html_e( 'Hosted account connection', 'titan-zero-trades-front-desk' ); ?></th>
+                        <td><?php echo ( $status['endpoint_set'] || $status['secret_set'] ) ? esc_html__( 'Paired with the hosted service', 'titan-zero-trades-front-desk' ) : esc_html__( 'Not paired', 'titan-zero-trades-front-desk' ); ?></td></tr>
                     <tr><th scope="row"><?php esc_html_e( 'Hosted AI endpoint', 'titan-zero-trades-front-desk' ); ?></th>
                         <td><?php echo $status['endpoint_set'] ? esc_html__( 'Set', 'titan-zero-trades-front-desk' ) : esc_html__( 'Not set. Connect below if you use the hosted service.', 'titan-zero-trades-front-desk' ); ?></td></tr>
                 </tbody>

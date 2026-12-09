@@ -17,11 +17,15 @@ function apply_filters( $tag, $value, ...$args ) {
 }
 function add_action( $hook, $cb, $prio = 10, $args = 1 ) { return true; }
 function add_submenu_page( ...$args ) { return 'hook'; }
-function current_user_can( $cap ) { return true; }
-function check_admin_referer( $action = -1 ) { return true; }
+function add_option( $k, $v, $d = '', $autoload = null ) { if ( array_key_exists( $k, $GLOBALS['tz_opts'] ) ) { return false; } $GLOBALS['tz_opts'][ $k ] = $v; return true; }
+$GLOBALS['tz_can']      = true; // Capability switch for the handler tests. Defaults to allowed.
+$GLOBALS['tz_nonce_ok'] = true; // Nonce switch for the handler tests. Defaults to valid.
+function current_user_can( $cap ) { return (bool) $GLOBALS['tz_can']; }
+function check_admin_referer( $action = -1 ) { if ( ! $GLOBALS['tz_nonce_ok'] ) { throw new RuntimeException( 'wp_die' ); } return true; }
 function wp_nonce_field( $action = -1, $name = '_wpnonce', $referer = true, $echo = true ) { if ( $echo ) { echo ''; } return ''; }
 function wp_unslash( $v ) { return $v; }
-function wp_safe_redirect( $u ) { return true; }
+// Real WordPress exits after a redirect. The shim throws instead, so a handler's redirect URL can be read in a test.
+function wp_safe_redirect( $u ) { throw new RuntimeException( 'redirect:' . $u ); }
 function wp_die( $m = '', $t = 0 ) { throw new RuntimeException( 'wp_die' ); }
 function admin_url( $p = '' ) { return 'https://example.test/wp-admin/' . $p; }
 function add_query_arg( $args, $url ) { return $url . '?' . http_build_query( $args ); }
@@ -227,6 +231,75 @@ check( 'connected without consent: next step is consent', false !== strpos( $htm
 TZFD_AI_Connector::grant_consent( array( 'faq.read' ) );
 $html = render_page();
 check( 'consent granted and no verified plan: next step explains the free level', false !== strpos( $html, 'stays on the free level' ) );
+
+// ---- Connector handlers: capability and nonce failures, code never echoed (#452, #457, #372) -----------
+// Each handler either wp_die()s (throws 'wp_die') before any change, or redirects (throws 'redirect:<url>').
+function run_handler( $fn ) {
+    try {
+        $fn();
+        return 'returned';
+    } catch ( RuntimeException $e ) {
+        return $e->getMessage();
+    }
+}
+
+$GLOBALS['tz_opts'] = array();
+$hs_secret = 'H5ECRET-' . str_repeat( 'q', 40 );
+$hs_code   = 'PAIR-CODE-7788';
+TZFD_AI_Connector::configure( 'https://hosted.example.test/ai', 'site-h', $hs_secret );
+TZFD_AI_Connector::grant_consent( array( $allowed[0] ) );
+$hs_calls = 0;
+$GLOBALS['tz_filters']['tzfd_ai_pairing_endpoint'] = function () { return 'https://pair.example.test/api/tzfd/pair'; };
+$GLOBALS['tz_filter_values']['tzfd_central_site_secret'] = str_repeat( 'b', 64 );
+$GLOBALS['tz_filters']['tzfd_ai_pairing_transport'] = function ( $value, $request ) use ( &$hs_calls ) {
+    $hs_calls++;
+    return array( 'status_code' => 403, 'body' => '', 'headers' => array() );
+};
+
+// Capability failure: a user without tz_fd_access is stopped before any change.
+$GLOBALS['tz_can'] = false;
+$_POST = array( 'pairing_code' => $hs_code );
+check( 'connect without capability wp_dies', 'wp_die' === run_handler( array( $P, 'handle_connect' ) ) && 0 === $hs_calls );
+check( 'disconnect without capability wp_dies and keeps the connection', 'wp_die' === run_handler( array( $P, 'handle_disconnect' ) ) && TZFD_AI_Connector::status()['secret_set'] );
+check( 'revoke without capability wp_dies and keeps consent', 'wp_die' === run_handler( array( $P, 'handle_revoke' ) ) && TZFD_AI_Connector::status()['consent'] );
+$GLOBALS['tz_can'] = true;
+
+// Nonce failure: a valid capability with a bad or missing nonce is stopped before any change.
+$GLOBALS['tz_nonce_ok'] = false;
+check( 'connect with a bad nonce wp_dies and sends nothing', 'wp_die' === run_handler( array( $P, 'handle_connect' ) ) && 0 === $hs_calls );
+check( 'disconnect with a bad nonce keeps the secret and endpoint', 'wp_die' === run_handler( array( $P, 'handle_disconnect' ) ) && TZFD_AI_Connector::status()['secret_set'] && TZFD_AI_Connector::status()['endpoint_set'] );
+check( 'revoke with a bad nonce keeps consent', 'wp_die' === run_handler( array( $P, 'handle_revoke' ) ) && TZFD_AI_Connector::status()['consent'] );
+$_POST = array( 'scopes' => array( $allowed[0] ) );
+check( 'consent save with a bad nonce wp_dies', 'wp_die' === run_handler( array( $P, 'handle_consent' ) ) );
+$GLOBALS['tz_nonce_ok'] = true;
+$_POST = array();
+
+// Rejected pairing: the code is sent once, never appears in the redirect, the options or the page, and the old connection stays.
+$_POST = array( 'pairing_code' => $hs_code );
+$out = run_handler( array( $P, 'handle_connect' ) );
+check( 'rejected pairing redirects with the pair_rejected notice', 0 === strpos( $out, 'redirect:' ) && false !== strpos( $out, 'tzfd_ai=pair_rejected' ), $out );
+check( 'rejected pairing sent the code once', 1 === $hs_calls );
+check( 'the pairing code is not in the redirect URL', false === strpos( $out, $hs_code ) );
+check( 'the pairing code is not stored in any option', false === strpos( serialize( $GLOBALS['tz_opts'] ), $hs_code ) );
+check( 'rejected pairing keeps the previous secret and consent', TZFD_AI_Connector::status()['secret_set'] && TZFD_AI_Connector::status()['consent'] );
+$_GET['tzfd_ai'] = 'pair_rejected';
+$html = render_page();
+check( 'rendered page after a rejected pairing never shows the code', false === strpos( $html, $hs_code ) && false === strpos( $html, $hs_secret ) );
+$_GET = array();
+$_POST = array();
+
+// Disconnect with a valid capability and nonce removes the connection and redirects with the notice.
+$out = run_handler( array( $P, 'handle_disconnect' ) );
+check( 'valid disconnect redirects with the disconnected notice', 0 === strpos( $out, 'redirect:' ) && false !== strpos( $out, 'tzfd_ai=disconnected' ), $out );
+check( 'valid disconnect removes the secret, endpoint and consent', ! TZFD_AI_Connector::status()['secret_set'] && ! TZFD_AI_Connector::status()['endpoint_set'] && ! TZFD_AI_Connector::status()['consent'] );
+
+// Status row: connection state only, never the endpoint URL or the secret.
+$GLOBALS['tz_opts'] = array();
+$html = render_page();
+check( 'status shows Not paired before connecting', false !== strpos( $html, 'Not paired' ) );
+TZFD_AI_Connector::configure( 'https://hosted.example.test/ai', 'site-h', $hs_secret );
+$html = render_page();
+check( 'status shows Paired after connecting, without the endpoint URL', false !== strpos( $html, 'Paired with the hosted service' ) && false === strpos( $html, 'hosted.example.test' ) && false === strpos( $html, $hs_secret ) );
 
 echo "\n{$GLOBALS['tz_pass']} passed, {$GLOBALS['tz_fail']} failed\n";
 exit( 0 === $GLOBALS['tz_fail'] ? 0 : 1 );

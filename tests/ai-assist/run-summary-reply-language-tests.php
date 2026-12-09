@@ -7,6 +7,7 @@
  */
 define( 'ABSPATH', __DIR__ );
 $dir = dirname( __DIR__, 2 ) . '/titan-zero-trades-front-desk/includes/ai-assist/';
+require_once dirname( __DIR__, 2 ) . '/titan-zero-trades-front-desk/includes/class-tzfd-scoped-store.php';
 foreach ( array( 'class-tzfd-ai-locale.php', 'class-tzfd-ai-hosted-client.php', 'class-tzfd-ai-multilingual.php', 'class-tzfd-ai-smart-reply.php', 'class-tzfd-ai-conversation-summary.php', 'class-tzfd-ai-language-settings.php' ) as $file ) {
     require_once $dir . $file;
 }
@@ -17,15 +18,17 @@ $GLOBALS['t402_writes'] = array();
 if ( ! function_exists( 'current_user_can' ) ) {
     function current_user_can( $cap ) { return ! empty( $GLOBALS['t402_caps'][ $cap ] ); }
 }
+$GLOBALS['t402_store'] = array();
 if ( ! function_exists( 'get_option' ) ) {
-    function get_option( $name, $default = false ) { return $default; }
+    function get_option( $name, $default = false ) { return array_key_exists( $name, $GLOBALS['t402_store'] ) ? $GLOBALS['t402_store'][ $name ] : $default; }
 }
 if ( ! function_exists( 'update_option' ) ) {
-    function update_option( $name, $value, $autoload = null ) { $GLOBALS['t402_writes'][] = $name; return true; }
+    function update_option( $name, $value, $autoload = null ) { $GLOBALS['t402_writes'][] = $name; $GLOBALS['t402_store'][ $name ] = $value; return true; }
 }
 if ( ! function_exists( 'add_option' ) ) {
-    function add_option( $name, $value = '', $deprecated = '', $autoload = null ) { $GLOBALS['t402_writes'][] = $name; return true; }
+    function add_option( $name, $value = '', $deprecated = '', $autoload = null ) { $GLOBALS['t402_writes'][] = $name; $GLOBALS['t402_store'][ $name ] = $value; return true; }
 }
+if ( ! function_exists( 'absint' ) ) { function absint( $value ) { return abs( (int) $value ); } }
 
 $GLOBALS['t_pass'] = 0; $GLOBALS['t_fail'] = 0;
 function t402( $name, $ok ) {
@@ -57,9 +60,10 @@ t402( 'non-admin save writes nothing', array() === $GLOBALS['t402_writes'] );
 
 $GLOBALS['t402_caps'] = array( 'manage_options' => true );
 $GLOBALS['t402_writes'] = array();
-$saved = TZFD_AI_Multilingual::save_configured_locales( array( 'en_au', 'es', 'ES', 'fr', 'de-DE', '<script>', 'ar', 'ja' ) );
+$saved = TZFD_AI_Multilingual::save_configured_locales( array( 'en_au', 'es', 'ES', 'fr', 'de-DE', '<script>', 'ar', 'ja' ), 2 );
 t402( 'admin save normalises, dedupes and caps at 5', array( 'en-AU', 'es', 'fr', 'de-DE', 'ar' ) === $saved );
-t402( 'save writes one site option key only', array( TZFD_AI_Multilingual::OPTION ) === $GLOBALS['t402_writes'] );
+t402( 'save writes one company-scoped option key only', array( TZFD_Scoped_Store::option_name( TZFD_AI_Multilingual::OPTION, 2 ) ) === $GLOBALS['t402_writes'] );
+t402( 'save with no company is refused', false === TZFD_AI_Multilingual::save_configured_locales( array( 'es' ), 0 ) );
 t402( 'parse splits commas, semicolons and spaces', array( 'en-AU', 'es', 'fr', 'ar' ) === TZFD_AI_Language_Settings::parse_input( "en-AU, es;fr  ar\n" ) );
 t402( 'parse of non-string is empty', array() === TZFD_AI_Language_Settings::parse_input( null ) );
 t402( 'all-invalid input yields no locales', array() === TZFD_AI_Multilingual::clean_locales( array( '<b>', '' ) ) );

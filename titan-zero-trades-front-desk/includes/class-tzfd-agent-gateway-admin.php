@@ -19,6 +19,7 @@ final class TZFD_Agent_Gateway_Admin {
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ), 135 );
 		add_action( 'admin_post_tzfd_agent_state', array( __CLASS__, 'handle_state' ) );
 		add_action( 'admin_post_tzfd_agent_grant', array( __CLASS__, 'handle_grant' ) );
+		add_action( 'admin_post_tzfd_agent_approval', array( __CLASS__, 'handle_approval' ) );
 	}
 
 	public static function menu() {
@@ -81,7 +82,65 @@ final class TZFD_Agent_Gateway_Admin {
 		self::back( 'grant_saved' );
 	}
 
+	/** Approve or reject one call that is waiting. The decision is made here, by a person, never by the agent. */
+	public static function handle_approval() {
+		self::guard( 'tzfd_agent_approval' );
+		$id      = isset( $_POST['approval_id'] ) ? sanitize_text_field( wp_unslash( $_POST['approval_id'] ) ) : '';
+		$verdict = isset( $_POST['verdict'] ) ? sanitize_key( wp_unslash( $_POST['verdict'] ) ) : '';
+		if ( ! preg_match( '/^[a-f0-9]{32}$/D', $id ) || ! in_array( $verdict, array( 'approve', 'reject' ), true ) ) { self::back( 'approval_bad_request' ); }
+		$company = self::company();
+		if ( '0' === $company ) { self::back( 'approval_no_business' ); }
+		$result = TZFD_Agent_Gateway::resolve_approval(
+			new TZFD_Agent_Gateway_Option_Store(),
+			TZFD_Agent_Gateway_Option_Store::secret(),
+			$company,
+			$id,
+			$verdict,
+			time(),
+			get_current_user_id()
+		);
+		self::back( 'approval_' . $result['reason'] );
+	}
+
 	// phpcs:enable WordPress.Security.NonceVerification.Missing
+
+	/** Calls waiting for a decision. Approve runs the call once if it is still allowed. Reject records a denial. */
+	private static function render_approval_queue( $store, $company ) {
+		$pending = TZFD_Agent_Gateway::pending_approvals( $store, $company, time() );
+		echo '<h2>' . esc_html__( 'Waiting for your approval', 'titan-zero-trades-front-desk' ) . '</h2>';
+		if ( array() === $pending ) {
+			echo '<p>' . esc_html__( 'Nothing is waiting.', 'titan-zero-trades-front-desk' ) . '</p>';
+			return;
+		}
+		echo '<p>' . esc_html__( 'Approving runs the call once, and only if the agent is still allowed to make it now. Unanswered requests expire after two hours.', 'titan-zero-trades-front-desk' ) . '</p>';
+		foreach ( $pending as $entry ) {
+			echo '<div style="border:1px solid #c3c4c7;padding:12px;margin-bottom:12px;max-width:52em">';
+			echo '<p><strong>' . esc_html( (string) $entry['tool'] ) . '</strong> &middot; '
+				. esc_html__( 'agent', 'titan-zero-trades-front-desk' ) . ' ' . esc_html( (string) $entry['agent_id'] ) . '</p>';
+			echo '<p>' . esc_html__( 'Asked', 'titan-zero-trades-front-desk' ) . ': '
+				. esc_html( wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), (int) $entry['requested_at'] ) )
+				. ' &middot; ' . esc_html__( 'Expires', 'titan-zero-trades-front-desk' ) . ': '
+				. esc_html( wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), (int) $entry['expires_at'] ) ) . '</p>';
+			if ( is_array( $entry['args'] ) && array() !== $entry['args'] ) {
+				echo '<ul>';
+				foreach ( $entry['args'] as $name => $value ) {
+					if ( is_scalar( $value ) ) {
+						echo '<li>' . esc_html( (string) $name ) . ': ' . esc_html( (string) $value ) . '</li>';
+					}
+				}
+				echo '</ul>';
+			}
+			foreach ( array( 'approve' => __( 'Approve', 'titan-zero-trades-front-desk' ), 'reject' => __( 'Reject', 'titan-zero-trades-front-desk' ) ) as $verdict => $label ) {
+				echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" style="display:inline-block;margin-right:8px">';
+				wp_nonce_field( 'tzfd_agent_approval', '_wpnonce' );
+				echo '<input type="hidden" name="action" value="tzfd_agent_approval">'
+					. '<input type="hidden" name="approval_id" value="' . esc_attr( (string) $entry['approval_id'] ) . '">'
+					. '<input type="hidden" name="verdict" value="' . esc_attr( $verdict ) . '">';
+				echo '<button class="button ' . ( 'approve' === $verdict ? 'button-primary' : 'button-secondary' ) . '" type="submit">' . esc_html( $label ) . '</button></form>';
+			}
+			echo '</div>';
+		}
+	}
 
 	public static function render() {
 		if ( ! current_user_can( self::CAP ) ) { return; }
@@ -119,6 +178,8 @@ final class TZFD_Agent_Gateway_Admin {
 			echo '<input type="hidden" name="action" value="tzfd_agent_state"><input type="hidden" name="state" value="' . esc_attr( $value ) . '">';
 			echo '<button class="button" type="submit">' . esc_html( $label ) . '</button></form>';
 		}
+
+		self::render_approval_queue( $store, $company );
 
 		echo '<h2>' . esc_html__( 'Tools the agent may use', 'titan-zero-trades-front-desk' ) . '</h2>';
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';

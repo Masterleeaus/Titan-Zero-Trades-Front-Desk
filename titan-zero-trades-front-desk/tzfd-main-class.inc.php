@@ -1659,8 +1659,8 @@ public function render_form_admin( $atts ) {
         if ( $user_id < 1 ) { return false; }
         $saved_id = $this->item;
         $this->setID( $calid );
-        $access_ids = TZFD_Access_List::decode( $this->get_option( 'tz_fd_user_access', '' ) );
-        $allowed = current_user_can( 'tz_fd_access' ) || in_array( $user_id, $access_ids, true );
+        // The delegated list (tz_fd_user_access) never grants on its own: the page capability is required (issue #189).
+        $allowed = current_user_can( 'tz_fd_access' );
         $this->setID( $saved_id );
         return $allowed;
     }
@@ -2054,6 +2054,14 @@ public function render_form_admin( $atts ) {
             echo esc_html__( 'This booking form is not configured correctly. Please ask an administrator to check its fields.', 'titan-zero-trades-front-desk' );
             exit;
         }
+        // Guided booking confirmation and the service finder field, checked before anything is saved (issue #441).
+        // 'pass' and 'ready' continue unchanged; 'confirm' and 'refuse' end the request with the HTML built there.
+        require_once __DIR__ . '/includes/class-tzfd-guided-booking-form.php';
+        $tzfd_guided = TZFD_Guided_Booking_Form::gate( $posted_items );
+        if ( 'pass' !== $tzfd_guided['status'] && 'ready' !== $tzfd_guided['status'] ) {
+            echo $tzfd_guided['html']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built with esc_html and esc_attr in TZFD_Guided_Booking_Form.
+            exit;
+        }
         $fields = array();
 
         $apps = $this->extract_appointments($tzfd_form_data[0], $posted_items, $sequence);
@@ -2268,6 +2276,18 @@ public function render_form_admin( $atts ) {
             do_action( 'tz_fd_process_data_insert_failed', $tzfd_local_params ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- legacy alias: fires the pre-rename hook name for one release
             $this->endSubmission();
             return; // in the case it shouldn't break the whole process
+        }
+
+        // Multi-location commit check (issue #369, T2). A booking that names no location is unchanged. No server-built
+        // snapshot source exists yet, so a booking that names a location is refused (fail closed).
+        require_once __DIR__ . '/includes/class-tzfd-multi-location-commit.php';
+        $tzfd_location_check = TZFD_Multi_Location_Commit::revalidate( (int) TZFD_Scoped_Store::company_id(), $tzfd_local_params, null );
+        if ( empty( $tzfd_location_check['ok'] ) ) {
+            do_action( 'tzfd_process_data_insert_failed', $tzfd_local_params );
+            do_action( 'tz_fd_process_data_insert_failed', $tzfd_local_params ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- legacy alias: fires the pre-rename hook name for one release
+            echo esc_html__( 'This location cannot take the booking at this time. Choose another time or location.', 'titan-zero-trades-front-desk' );
+            $this->endSubmission();
+            return;
         }
 
         // Keep initial insert and final booking payload atomic. A failed final

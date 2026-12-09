@@ -86,12 +86,17 @@ TZFD_Legacy_Privacy::register();
 require_once dirname( __FILE__ ) . '/includes/class-tzfd-agent-gateway.php';
 require_once dirname( __FILE__ ) . '/includes/class-tzfd-agent-gateway-admin.php';
 TZFD_Agent_Gateway_Admin::register();
+require_once dirname( __FILE__ ) . '/includes/class-tzfd-agent-executor.php';
+TZFD_Agent_Executor::register();
 require_once dirname( __FILE__ ) . '/includes/class-tzfd-booking-report-admin.php';
 TZFD_Booking_Report_Admin::register();
 require_once dirname( __FILE__ ) . '/includes/class-tzfd-location-registry.php';
 require_once dirname( __FILE__ ) . '/includes/class-tzfd-location-store.php';
 require_once dirname( __FILE__ ) . '/includes/class-tzfd-location-admin.php';
 TZFD_Location_Admin::register();
+require_once dirname( __FILE__ ) . '/includes/class-tzfd-location-policy-store.php';
+require_once dirname( __FILE__ ) . '/includes/class-tzfd-location-policy-admin.php';
+TZFD_Location_Policy_Admin::register();
 require_once dirname( __FILE__ ) . '/includes/class-tzfd-staff-access.php';
 require_once dirname( __FILE__ ) . '/includes/class-tzfd-staff-access-admin.php';
 TZFD_Staff_Access_Admin::register();
@@ -104,6 +109,9 @@ TZFD_AI_Widget::boot();
 // Service finder panel and selected-service field on the booking form (issue #23; owner decision 2026-11-18).
 require_once dirname( __FILE__ ) . '/includes/class-tzfd-service-finder-wiring.php';
 TZFD_Service_Finder_Wiring::boot();
+// Guided booking panel, confirmation step and submit gate on the booking form (issue #441).
+require_once dirname( __FILE__ ) . '/includes/class-tzfd-guided-booking-form.php';
+TZFD_Guided_Booking_Form::boot();
 // Cancel/reschedule assistant runtime entry point (issues #25, #336). Read-only decision; no booking writes.
 require_once dirname( __FILE__ ) . '/includes/class-tzfd-cancel-assistant-api.php';
 TZFD_Cancel_Assistant_API::register();
@@ -126,13 +134,7 @@ if ( ! function_exists( 'tzfd_translate_legacy_value' ) ) {
     }
 }
 
-/**
- * Loads translations from the plugin's languages folder on init.
- */
-function tzfd_load_textdomain() {
-    load_plugin_textdomain( 'titan-zero-trades-front-desk', false, dirname( plugin_basename( __FILE__ ) ) . '/languages' );
-}
-add_action( 'init', 'tzfd_load_textdomain' );
+// No load_plugin_textdomain() call: WordPress.org loads translations automatically for plugins hosted there (WordPress 4.6+).
 
 //define("TZFD_DYNAMIC_LOADING", true);
 
@@ -328,6 +330,9 @@ if ( ! function_exists( 'tzfd_activate' ) ) {
         // failure from an earlier attempt is cleared first.
         delete_option( TZFD_Call_Lifecycle::FAILURE_OPTION );
         TZFD_Call_Lifecycle::run_install();
+        // Keep the stored legacy AI key on upgrade (owner decision, 2026-12-09). 3.0.128 deletes the key the
+        // first time an admin loads it unless this flag is set, so a rollback to 3.0.128 would lose the key.
+        update_option( 'tz_fd_ai_connector_migration_20261015', 1, false );
         if ( class_exists( 'TZFD_Business_Schema' ) ) { TZFD_Business_Schema::run(); }
         global $tzfd_plugin;
         if ( is_object( $tzfd_plugin ) && method_exists( $tzfd_plugin, 'install' ) ) { $tzfd_plugin->install( false ); }

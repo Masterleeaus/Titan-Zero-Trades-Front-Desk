@@ -88,9 +88,9 @@ final class TZFD_Lead_Intake {
     private static function ensure_consent_column( $table ) {
         global $wpdb;
         if ( get_option( 'tzfd_enq_consent_col_v1' ) ) { return; }
-        $has = $wpdb->get_results( "SHOW COLUMNS FROM `{$table}` LIKE 'privacy_consent_utc'" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- trusted plugin table name.
+        $has = $wpdb->get_results( "SHOW COLUMNS FROM `{$table}` LIKE 'privacy_consent_utc'" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- trusted plugin table name.
         if ( empty( $has ) ) {
-            $wpdb->query( "ALTER TABLE `{$table}` ADD COLUMN privacy_consent_utc datetime NULL DEFAULT NULL" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- trusted plugin table name, no user input.
+            $wpdb->query( "ALTER TABLE `{$table}` ADD COLUMN privacy_consent_utc datetime NULL DEFAULT NULL" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.DirectDatabaseQuery.SchemaChange -- trusted plugin table name, no user input; one-time column add guarded by an option.
         }
         update_option( 'tzfd_enq_consent_col_v1', 1, false );
     }

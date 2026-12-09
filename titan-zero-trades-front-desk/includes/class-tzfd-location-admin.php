@@ -116,6 +116,7 @@ final class TZFD_Location_Admin {
 			self::render_view( $company, $found );
 		} else {
 			self::render_list( $loaded['locations'] );
+			if ( class_exists( 'TZFD_Location_Policy_Admin' ) ) { TZFD_Location_Policy_Admin::render_section( $company ); }
 		}
 		echo '</div>';
 	}

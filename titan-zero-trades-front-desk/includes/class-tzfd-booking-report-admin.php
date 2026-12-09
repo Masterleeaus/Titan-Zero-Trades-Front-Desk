@@ -68,6 +68,7 @@ final class TZFD_Booking_Report_Admin {
 		$window = TZFD_Booking_Reports::utc_window( $from, $to );
 		if ( null === $window ) { $out['error'] = 'invalid_date_range'; return $out; }
 		$limit = TZFD_Booking_Reports::MAX_ENQUIRY_ROWS;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- The plugin's own enquiries table; values are bound with prepare(). Caching would show stale counts on a live report.
 		$rows  = $wpdb->get_results( $wpdb->prepare(
 			'SELECT source, received_utc FROM %i WHERE company_id = %d AND received_utc >= %s AND received_utc < %s ORDER BY id DESC LIMIT %d',
 			$wpdb->prefix . TZFD_Tables::ENQUIRIES, $company_id, $window['start'], $window['end'], $limit + 1
@@ -131,6 +132,11 @@ final class TZFD_Booking_Report_Admin {
 			__( '%1$d appointments, %2$d cancelled, %3$d active.', 'titan-zero-trades-front-desk' ),
 			$totals['appointments'], $totals['cancelled'], $totals['active']
 		) ) . '</p>';
+		echo '<p>' . esc_html( sprintf(
+			/* translators: 1: booked minutes, 2: active appointments without a usable end time. */
+			__( '%1$d booked minutes on active appointments. %2$d active appointments have no usable end time and are not counted in minutes.', 'titan-zero-trades-front-desk' ),
+			$totals['booked_minutes'], $totals['duration_unknown']
+		) ) . '</p>';
 		echo '<table class="widefat striped"><thead><tr><th>' . esc_html__( 'Date', 'titan-zero-trades-front-desk' ) . '</th><th>' . esc_html__( 'Appointments', 'titan-zero-trades-front-desk' ) . '</th><th>' . esc_html__( 'Cancelled', 'titan-zero-trades-front-desk' ) . '</th><th>' . esc_html__( 'Active', 'titan-zero-trades-front-desk' ) . '</th></tr></thead><tbody>';
 		foreach ( $summary['days'] as $day ) {
 			echo '<tr><td>' . esc_html( $day['date'] ) . '</td><td>' . esc_html( (string) $day['appointments'] ) . '</td><td>' . esc_html( (string) $day['cancelled'] ) . '</td><td>' . esc_html( (string) $day['active'] ) . '</td></tr>';
@@ -155,10 +161,24 @@ final class TZFD_Booking_Report_Admin {
 			}
 			echo '<tr><th>' . esc_html__( 'Total', 'titan-zero-trades-front-desk' ) . '</th><th>' . esc_html( (string) $lead['breakdown']['total'] ) . '</th></tr>';
 			echo '</tbody></table>';
+
+			echo '<h3>' . esc_html__( 'Recent enquiries', 'titan-zero-trades-front-desk' ) . '</h3>';
+			if ( (int) $lead['breakdown']['total'] > (int) $lead['breakdown']['recent_shown'] ) {
+				echo '<p>' . esc_html( sprintf(
+					/* translators: 1: rows shown, 2: total enquiries in range. */
+					__( 'Showing the newest %1$d of %2$d enquiries.', 'titan-zero-trades-front-desk' ),
+					(int) $lead['breakdown']['recent_shown'], (int) $lead['breakdown']['total']
+				) ) . '</p>';
+			}
+			echo '<table class="widefat striped"><thead><tr><th>' . esc_html__( 'Received (UTC)', 'titan-zero-trades-front-desk' ) . '</th><th>' . esc_html__( 'Lead source', 'titan-zero-trades-front-desk' ) . '</th></tr></thead><tbody>';
+			foreach ( $lead['breakdown']['recent'] as $enquiry ) {
+				echo '<tr><td>' . esc_html( $enquiry['received_utc'] ) . '</td><td>' . esc_html( self::lead_source_label( (string) $enquiry['source'] ) ) . '</td></tr>';
+			}
+			echo '</tbody></table>';
 		}
 
 		echo '<h2>' . esc_html__( 'Not measured yet', 'titan-zero-trades-front-desk' ) . '</h2>';
-		echo '<p>' . esc_html__( 'This plugin does not store these, so the report does not show them: first-response time, revenue and refunds, location and service duration (utilisation), and enquiry-to-booking conversion.', 'titan-zero-trades-front-desk' ) . '</p>';
+		echo '<p>' . esc_html__( 'This plugin does not store these, so the report does not show them: first-response time, revenue and refunds, utilisation rate (no location capacity is stored), and enquiry-to-booking conversion.', 'titan-zero-trades-front-desk' ) . '</p>';
 		echo '</div>';
 	}
 	// phpcs:enable WordPress.Security.NonceVerification.Recommended

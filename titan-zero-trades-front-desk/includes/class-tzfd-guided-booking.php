@@ -259,8 +259,14 @@ final class TZFD_Guided_Booking {
         );
     }
 
+    /**
+     * Keyed token (HMAC-SHA256). An unkeyed hash of the visible choice could be computed by any client, so it
+     * proved nothing. The key is the site's auth salt in WordPress. The fallback applies only outside WordPress
+     * (standalone unit tests).
+     */
     private static function token( $payload ) {
-        return hash( 'sha256', (string) json_encode( $payload ) );
+        $key = function_exists( 'wp_salt' ) ? (string) wp_salt( 'auth' ) : 'tzfd-guided-booking-standalone-test-key';
+        return hash_hmac( 'sha256', (string) json_encode( $payload ), $key );
     }
 
     private static function zone_for( $catalog, $location_id ) {

@@ -851,6 +851,7 @@ if ( ! class_exists( 'TZFD_Onboarding' ) )
             if ( ! empty( $plan['faqs'] ) ) {
                 $entries = TZFD_Faq_Retrieval::all_entries( $company );
                 foreach ( $plan['faqs'] as $faq ) {
+                    // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude -- 'exclude' is the FAQ entry schema key read by TZFD_Faq_Retrieval (not a get_posts() argument); the array is empty and no post query runs.
                     $entries[] = array( 'question' => $faq['question'], 'answer' => $faq['answer'], 'keywords' => array(), 'exclude' => array(), 'approved' => false );
                     $written++;
                 }
@@ -906,15 +907,15 @@ if ( ! class_exists( 'TZFD_Onboarding' ) )
             return array();
         }
 
-        /** Tick boxes for the suggested enquiry tags, inside the finish form. All are ticked by default. */
+        /** Tick boxes for the suggested enquiry tags, inside the finish form. None is ticked by default (off by default). */
         private static function render_tag_confirmation( array $draft )
         {
             $tags = self::offered_tags( $draft );
             if ( empty( $tags ) ) return;
             echo '<fieldset><legend><strong>' . esc_html__( 'Enquiry tags (optional)', 'titan-zero-trades-front-desk' ) . '</strong></legend>';
-            echo '<p class="description">' . esc_html__( 'Untick any tag you do not want. The ticked tags are saved when you finish setup.', 'titan-zero-trades-front-desk' ) . '</p>';
+            echo '<p class="description">' . esc_html__( 'Tick each tag you want. Nothing is saved unless you tick it. The ticked tags are saved when you finish setup.', 'titan-zero-trades-front-desk' ) . '</p>';
             foreach ( $tags as $tag ) {
-                echo '<p><label><input type="checkbox" name="ai_tags[]" value="' . esc_attr( $tag ) . '" checked /> ' . esc_html( $tag ) . '</label></p>';
+                echo '<p><label><input type="checkbox" name="ai_tags[]" value="' . esc_attr( $tag ) . '" /> ' . esc_html( $tag ) . '</label></p>';
             }
             echo '</fieldset>';
         }
@@ -957,11 +958,12 @@ if ( ! class_exists( 'TZFD_Onboarding' ) )
                 echo '<div class="notice notice-error"><p>' . esc_html( rawurldecode( $setup_error ) ) . '</p></div>';
             }
             // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only count from a redirect; no state change.
-            if ( isset( $_GET['ai_saved'] ) ) {
+            $ai_saved = isset( $_GET['ai_saved'] ) ? absint( wp_unslash( $_GET['ai_saved'] ) ) : null;
+            if ( null !== $ai_saved ) {
                 echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( sprintf(
                     /* translators: %d: number of AI setup suggestions saved. */
-                    _n( '%d AI setup suggestion saved.', '%d AI setup suggestions saved.', absint( wp_unslash( $_GET['ai_saved'] ) ), 'titan-zero-trades-front-desk' ),
-                    absint( wp_unslash( $_GET['ai_saved'] ) )
+                    _n( '%d AI setup suggestion saved.', '%d AI setup suggestions saved.', $ai_saved, 'titan-zero-trades-front-desk' ),
+                    $ai_saved
                 ) ) . '</p></div>';
             }
 

@@ -83,8 +83,8 @@ foreach ( $files as $path => $lines ) {
 	}
 }
 
-// Pinned count: 64 alias fires exist on the rename commit. If an alias is added or removed on purpose, update this number.
-t_ok( $legacy_fires === 64, 'annotated legacy alias fires match the pinned count of 64 (found ' . $legacy_fires . ')' );
+// Pinned count: 65 alias fires (64 on the rename commit, plus the A10 location-check branch in tzfd-main-class.inc.php). If an alias is added or removed on purpose, update this number.
+t_ok( $legacy_fires === 65, 'annotated legacy alias fires match the pinned count of 65 (found ' . $legacy_fires . ')' );
 t_ok( $unannotated === array(), 'no tz_fd_ or titan_zero_front_desk_ hook fires without a legacy annotation: ' . implode( '; ', array_slice( $unannotated, 0, 5 ) ) );
 t_ok( $bad_reason === array(), 'every legacy fire states its reason: ' . implode( '; ', array_slice( $bad_reason, 0, 5 ) ) );
 t_ok( $unpaired === array(), 'every legacy fire follows its new-name fire: ' . implode( '; ', array_slice( $unpaired, 0, 5 ) ) );

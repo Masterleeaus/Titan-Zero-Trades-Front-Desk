@@ -24,6 +24,7 @@ final class TZFD_Ai_Faq_Suggestions {
 	const MAX_STORED   = 200;
 	const WEEKLY_HOOK  = 'tzfd_ai_faq_weekly';
 	const FACTS_FILTER = 'tzfd_ai_approved_faq_facts';
+	const RATE_FILTER  = 'tzfd_ai_token_rate';
 	const WINDOW_DAYS  = 7;
 	const PAGE_SLUG    = 'tzfd-ai-faq-review';
 	const ACTION       = 'tzfd_ai_faq_decide';
@@ -93,7 +94,7 @@ final class TZFD_Ai_Faq_Suggestions {
 	/** Review screen: each pending proposal can be edited, approved (published through the builder) or rejected. */
 	public static function render_page() {
 		if ( ! current_user_can( TZFD_Ai_Knowledge_Builder::EDIT_CAP ) ) {
-			wp_die( esc_html__( 'You are not allowed to review FAQ suggestions.', 'titan-zero-trades-front-desk' ), 403 );
+			wp_die( esc_html__( 'You are not allowed to review FAQ suggestions.', 'titan-zero-trades-front-desk' ), '', array( 'response' => 403 ) );
 		}
 		$cid    = TZFD_Scoped_Store::company_id();
 		$notice = isset( $_GET['tzfd_faq'] ) ? sanitize_key( wp_unslash( $_GET['tzfd_faq'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
@@ -106,6 +107,13 @@ final class TZFD_Ai_Faq_Suggestions {
 			echo '<p>' . esc_html__( 'No company is selected for this screen.', 'titan-zero-trades-front-desk' ) . '</p></div>';
 			return;
 		}
+		$usage = self::cost_report( $cid, self::recent_weeks( time() ) );
+		$cost  = $usage['priced'] ? number_format_i18n( (float) $usage['cost'], 4 ) . ' ' . $usage['currency'] : __( 'not priced (no owner-approved rate set)', 'titan-zero-trades-front-desk' );
+		echo '<p class="description">' . esc_html( sprintf(
+			/* translators: 1: batch count, 2: input tokens, 3: output tokens, 4: cost text */
+			__( 'Hosted FAQ batches, last 4 weeks: %1$d. Tokens in: %2$d, tokens out: %3$d. Cost: %4$s.', 'titan-zero-trades-front-desk' ),
+			$usage['batches'], $usage['input_tokens'], $usage['output_tokens'], $cost
+		) ) . '</p>';
 		$pending = self::pending( $cid );
 		if ( empty( $pending ) ) {
 			echo '<p>' . esc_html__( 'No suggestions are waiting for review.', 'titan-zero-trades-front-desk' ) . '</p></div>';
@@ -131,7 +139,7 @@ final class TZFD_Ai_Faq_Suggestions {
 	/** Handles approve and reject. Capability and nonce are checked before anything is read or changed. */
 	public static function handle_decide() {
 		if ( ! current_user_can( TZFD_Ai_Knowledge_Builder::EDIT_CAP ) ) {
-			wp_die( esc_html__( 'You are not allowed to review FAQ suggestions.', 'titan-zero-trades-front-desk' ), 403 );
+			wp_die( esc_html__( 'You are not allowed to review FAQ suggestions.', 'titan-zero-trades-front-desk' ), '', array( 'response' => 403 ) );
 		}
 		check_admin_referer( self::NONCE );
 		$cid      = TZFD_Scoped_Store::company_id();
@@ -154,7 +162,7 @@ final class TZFD_Ai_Faq_Suggestions {
 
 	/**
 	 * Runs the week's batch for one company. Returns array( 'ok', 'status', 'added', 'error' ).
-	 * Statuses: done, skipped, already_ran, retry, failed, consent_required, retry_exhausted.
+	 * Statuses: done, skipped, already_ran, retry, failed, consent_required, retry_exhausted, budget_held.
 	 */
 	public static function run_weekly( $company_id, $now, array $themes, array $facts ) {
 		$cid = (int) $company_id;
@@ -183,6 +191,12 @@ final class TZFD_Ai_Faq_Suggestions {
 		$top = self::top_themes( $themes );
 		if ( empty( $top ) ) {
 			return self::finish( $key, $state, 'skipped', 0, 'no_question_themes' );
+		}
+
+		// A budget refusal is not a provider failure: hold the week without counting an attempt, so it can run later.
+		$left = TZFD_Ai_Free_Core::allowance_left( 'faq.weekly', $cid );
+		if ( null === $left || $left < 1 ) {
+			return self::result( false, 'budget_held', 0, null === $left ? 'budget_unavailable' : 'budget_exhausted' );
 		}
 
 		$state['attempts'] = (int) ( $state['attempts'] ?? 0 ) + 1;
@@ -236,6 +250,37 @@ final class TZFD_Ai_Faq_Suggestions {
 		}
 		$report['total_tokens'] = $report['input_tokens'] + $report['output_tokens'];
 		return $report;
+	}
+
+	/**
+	 * Usage plus cost for the given weeks. Cost is computed only when an owner-approved rate is supplied through
+	 * the RATE_FILTER: array( 'currency' => 'AUD', 'input_per_1k' => float, 'output_per_1k' => float ).
+	 * With no rate the cost is null and 'priced' is false. No default price is assumed.
+	 */
+	public static function cost_report( $company_id, array $weeks ) {
+		$report = self::usage_report( $company_id, $weeks );
+		$rate   = apply_filters( 'tzfd_ai_token_rate', null, (int) $company_id );
+		if ( ! is_array( $rate ) || ! isset( $rate['input_per_1k'], $rate['output_per_1k'], $rate['currency'] )
+			|| ! is_numeric( $rate['input_per_1k'] ) || ! is_numeric( $rate['output_per_1k'] ) || ! is_string( $rate['currency'] ) ) {
+			$report['priced']   = false;
+			$report['cost']     = null;
+			$report['currency'] = null;
+			return $report;
+		}
+		$cost = ( $report['input_tokens'] / 1000 ) * (float) $rate['input_per_1k'] + ( $report['output_tokens'] / 1000 ) * (float) $rate['output_per_1k'];
+		$report['priced']   = true;
+		$report['cost']     = round( $cost, 4 );
+		$report['currency'] = substr( preg_replace( '/[^A-Z]/', '', strtoupper( $rate['currency'] ) ), 0, 3 );
+		return $report;
+	}
+
+	/** The ISO weeks ending with the week of $now, newest first. */
+	public static function recent_weeks( $now, $count = 4 ) {
+		$out = array();
+		for ( $i = 0; $i < $count; $i++ ) {
+			$out[] = TZFD_Ai_Free_Core::week_key( (int) $now - $i * 7 * DAY_IN_SECONDS );
+		}
+		return $out;
 	}
 
 	/** Pending proposals for one company, oldest first. */

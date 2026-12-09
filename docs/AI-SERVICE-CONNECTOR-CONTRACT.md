@@ -4,6 +4,8 @@ Status: implemented for the plugin side (`includes/class-tzfd-ai-connector.php`)
 
 One connector serves all hosted AI levels in the single Scheduling & Enquiries Manager plugin: `free_ai`, `assistant`, `agent_team`. Local booking never depends on it. Every failure returns a structured result with `use_local => true`.
 
+This document covers the `tzfd-ai/1` connector and the pairing flow only. The signed service-contract route (`POST /titan-zero-front-desk/v1/service-contract`, contract v1, used by the hosted Assistant and Agent Team) is a separate contract. Its operation status is in `docs/CONTRACT-V1-READINESS.md`.
+
 ## Plugin API for feature lanes
 
 ```php
@@ -120,4 +122,4 @@ The hosted service must check the nonce for replay within the signature window, 
 
 - Screen layout for consent and connection is tracked in the AI Services view (#46).
 - No approved-answer cache or cost report yet (#43 acceptance). Usage records token counts only; no cost calculation.
-- Entitlement fetch is not implemented (#349, #285). Pairing responses are not signed yet.
+- Entitlement fetch is not implemented (#349, #285). Pairing responses must be signed by the hosted service (see Pairing above); the plugin checks that signature, but no hosted service exists yet to sign them.

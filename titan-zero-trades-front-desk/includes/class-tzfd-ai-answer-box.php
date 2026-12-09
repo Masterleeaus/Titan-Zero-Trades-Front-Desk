@@ -289,7 +289,12 @@ final class TZFD_AI_Answer_Box {
 		if ( ! class_exists( 'TZFD_AI_Connector' ) ) {
 			return null;
 		}
-		$result = TZFD_AI_Connector::request( 'faq.answer', array( 'question' => (string) $norm, 'lang' => (string) $lang ) );
+		// Fails closed: any exception on the hosted path becomes a handoff, never a page error or an unbudgeted answer.
+		try {
+			$result = TZFD_AI_Connector::request( 'faq.answer', array( 'question' => (string) $norm, 'lang' => (string) $lang ) );
+		} catch ( Throwable $e ) {
+			return null;
+		}
 		if ( empty( $result['ok'] ) || ! isset( $result['data']['answer'] ) || ! is_string( $result['data']['answer'] ) ) {
 			return null;
 		}

@@ -197,9 +197,8 @@ if ( ! class_exists( 'TZFD_MissedCall' ) )
             if ( ! TZFD_Signed_Request::signature_valid( $secret, $timestamp, $signature, is_string( $body ) ? $body : '', time() ) ) {
                 return new WP_Error( 'rest_forbidden', __( 'Invalid or missing signature.', 'titan-zero-trades-front-desk' ), array( 'status' => 401 ) );
             }
-            if ( ! TZFD_Signed_Request::claim_signature( $signature ) ) {
-                return new WP_Error( 'rest_forbidden', __( 'This request was already received.', 'titan-zero-trades-front-desk' ), array( 'status' => 401 ) );
-            }
+            // The replay claim is taken in rest_handle(), after the signature has verified, so a replay gets the same
+            // 200 "replayed" answer as the other signed endpoints (issue #188). Nothing is written for a replay.
             return true;
         }
 
@@ -221,6 +220,12 @@ if ( ! class_exists( 'TZFD_MissedCall' ) )
                 if ( isset( $params[ $field ] ) && ( ! is_string( $params[ $field ] ) || strlen( $params[ $field ] ) > ( 'body' === $field ? 512 : 80 ) ) ) {
                     return new WP_Error( 'tzfd_missed_call_payload', __( 'Invalid call event.', 'titan-zero-trades-front-desk' ), array( 'status' => 400 ) );
                 }
+            }
+            // Atomic replay claim (one INSERT IGNORE). The signature was verified in rest_permission(). A failed claim is a
+            // replay: it is acknowledged with 200 and nothing is written, the same answer as the other signed endpoints.
+            require_once dirname( __DIR__, 2 ) . '/includes/class-tzfd-signed-request.php';
+            if ( ! TZFD_Signed_Request::claim_signature( (string) $req->get_header( 'x-tzfd-signature' ) ) ) {
+                return new WP_REST_Response( array( 'ok' => true, 'replayed' => true ), 200 );
             }
             return new WP_REST_Response( self::handle( $params ), 200 );
         }

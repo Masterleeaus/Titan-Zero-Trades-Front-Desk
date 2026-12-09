@@ -48,15 +48,19 @@ final class TZFD_AI_Pairing {
     const FEATURE_HOSTS_FILTER = 'tzfd_ai_feature_hosts';
     const FEATURE_HOST_DEFAULT = 'superchargedat.work';
 
+    /** Owner decision (issue #456, recorded 2026-12-09): the pairing endpoint on Central. */
+    const DEFAULT_ENDPOINT = 'https://central.titanzero.io/api/tzfd/pair';
+
     /**
-     * The https pairing endpoint, or '' when pairing is off. Constant first, then filter.
+     * The https pairing endpoint, or '' when pairing is off. Constant first, then filter, then the
+     * owner-recorded default.
      */
     public static function endpoint() {
-        $raw = '';
+        $raw = self::DEFAULT_ENDPOINT;
         if ( defined( self::ENDPOINT_CONST ) ) {
             $raw = constant( self::ENDPOINT_CONST );
         } elseif ( function_exists( 'apply_filters' ) ) {
-            $raw = apply_filters( 'tzfd_ai_pairing_endpoint', '' );
+            $raw = apply_filters( 'tzfd_ai_pairing_endpoint', self::DEFAULT_ENDPOINT );
         }
         return self::valid_https_url( $raw ) ? (string) $raw : '';
     }
@@ -135,6 +139,11 @@ final class TZFD_AI_Pairing {
         $feature = is_string( $data['feature_endpoint'] ) ? $data['feature_endpoint'] : '';
         if ( ! self::feature_endpoint_allowed( $feature ) ) {
             return self::result( 'invalid_response', array( 'reason' => 'endpoint_invalid' ) );
+        }
+
+        // Refuse before anything is stored: the connector must accept the endpoint, site and secret, or the old connection stays.
+        if ( ! TZFD_AI_Connector::accepts( $feature, $site_id, $secret ) ) {
+            return self::result( 'invalid_response', array( 'reason' => 'endpoint_rejected' ) );
         }
 
         // connect() verifies the signature, timestamp, nonce, site, company, lifetime and replay, then stores the pairing.

@@ -54,7 +54,7 @@ final class TZFD_AI_Services_Page {
     /** Forget the cached hosted entitlement on this site. Local data and features are untouched. */
     public static function handle_local_downgrade() {
         if ( ! current_user_can( 'tz_fd_access' ) ) {
-            wp_die( esc_html__( 'You are not allowed to change AI Services.', 'titan-zero-trades-front-desk' ), 403 );
+            wp_die( esc_html__( 'You are not allowed to change AI Services.', 'titan-zero-trades-front-desk' ), '', array( 'response' => 403 ) );
         }
         check_admin_referer( self::NONCE );
         delete_option( TZFD_AI_Services::OPTION );
@@ -71,7 +71,7 @@ final class TZFD_AI_Services_Page {
     /** Records consent for the scopes the administrator ticked. Nothing is granted by default. */
     public static function handle_consent() {
         self::guard_connector_request();
-        $raw    = isset( $_POST['scopes'] ) && is_array( $_POST['scopes'] ) ? wp_unslash( $_POST['scopes'] ) : array(); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+        $raw    = isset( $_POST['scopes'] ) && is_array( $_POST['scopes'] ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['scopes'] ) ) : array(); // phpcs:ignore WordPress.Security.NonceVerification.Missing
         $scopes = self::normalise_scopes( $raw, self::allowed_scopes() );
         if ( array() === $scopes ) {
             self::redirect_notice( 'consent_none' );
@@ -164,7 +164,7 @@ final class TZFD_AI_Services_Page {
 
     public static function handle_retention() {
         self::guard_connector_request();
-        $raw  = isset( $_POST['retention_days'] ) ? wp_unslash( $_POST['retention_days'] ) : null; // phpcs:ignore WordPress.Security.NonceVerification.Missing
+        $raw  = isset( $_POST['retention_days'] ) ? sanitize_text_field( wp_unslash( $_POST['retention_days'] ) ) : null; // phpcs:ignore WordPress.Security.NonceVerification.Missing
         $days = self::normalise_retention( $raw );
         if ( false === $days || ! TZFD_AI_Connector::set_retention_days( $days ) ) {
             self::redirect_notice( 'retention_invalid' );
@@ -180,7 +180,7 @@ final class TZFD_AI_Services_Page {
 
     public static function render() {
         if ( ! current_user_can( 'tz_fd_access' ) ) {
-            wp_die( esc_html__( 'You are not allowed to view this page.', 'titan-zero-trades-front-desk' ), 403 );
+            wp_die( esc_html__( 'You are not allowed to view this page.', 'titan-zero-trades-front-desk' ), '', array( 'response' => 403 ) );
         }
         $payload  = get_option( TZFD_AI_Services::OPTION, null );
         $resolved = TZFD_AI_Services::resolve( $payload );
@@ -220,6 +220,8 @@ final class TZFD_AI_Services_Page {
                                 esc_html_e( 'None recorded. Hosted processing stays off until you agree to it.', 'titan-zero-trades-front-desk' );
                             }
                         ?></td></tr>
+                    <tr><th scope="row"><?php esc_html_e( 'Hosted account connection', 'titan-zero-trades-front-desk' ); ?></th>
+                        <td><?php echo ( $status['endpoint_set'] || $status['secret_set'] ) ? esc_html__( 'Paired with the hosted service', 'titan-zero-trades-front-desk' ) : esc_html__( 'Not paired', 'titan-zero-trades-front-desk' ); ?></td></tr>
                     <tr><th scope="row"><?php esc_html_e( 'Hosted AI endpoint', 'titan-zero-trades-front-desk' ); ?></th>
                         <td><?php echo $status['endpoint_set'] ? esc_html__( 'Set', 'titan-zero-trades-front-desk' ) : esc_html__( 'Not set. Connect below if you use the hosted service.', 'titan-zero-trades-front-desk' ); ?></td></tr>
                 </tbody>
@@ -535,14 +537,14 @@ final class TZFD_AI_Services_Page {
 
     /** Reads one submitted text field. Anything that is not a string (for example an array) reads as empty. */
     private static function post_string( $key ) {
-        $raw = isset( $_POST[ $key ] ) ? wp_unslash( $_POST[ $key ] ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing
+        $raw = isset( $_POST[ $key ] ) ? sanitize_text_field( wp_unslash( $_POST[ $key ] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing
         return is_string( $raw ) ? trim( $raw ) : '';
     }
 
     /** Capability and nonce check for every connector form. Stops the request when either fails. */
     private static function guard_connector_request() {
         if ( ! current_user_can( 'tz_fd_access' ) ) {
-            wp_die( esc_html__( 'You are not allowed to change AI Services.', 'titan-zero-trades-front-desk' ), 403 );
+            wp_die( esc_html__( 'You are not allowed to change AI Services.', 'titan-zero-trades-front-desk' ), '', array( 'response' => 403 ) );
         }
         check_admin_referer( self::CONNECTOR_NONCE );
     }
@@ -572,12 +574,8 @@ final class TZFD_AI_Services_Page {
         $grant    = $store->get_grant( $company );
         $state    = is_array( $grant ) && isset( $grant['state'] ) ? (string) $grant['state'] : 'none';
         $tools    = is_array( $grant ) && isset( $grant['tools'] ) && is_array( $grant['tools'] ) ? $grant['tools'] : array();
-        $pending  = 0;
-        foreach ( $store->receipts_for_company( $company ) as $receipt ) {
-            if ( is_array( $receipt ) && 'needs_approval' === ( $receipt['outcome'] ?? '' ) ) {
-                $pending++;
-            }
-        }
+        // Live queue, not old receipts: a call stops counting once a person has decided it.
+        $pending  = count( TZFD_Agent_Gateway::pending_approvals( $store, $company, time() ) );
         $manage = add_query_arg( array( 'page' => 'tzfd-agent-receipts' ), admin_url( 'admin.php' ) );
         ?>
         <table class="widefat striped" style="max-width:52em">

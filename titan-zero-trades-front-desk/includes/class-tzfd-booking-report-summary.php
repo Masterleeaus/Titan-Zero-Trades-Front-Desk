@@ -6,9 +6,10 @@
  * appointments the calendar shows. Pure PHP, no WordPress calls. Totals must equal the sum of the days, or
  * the summary throws instead of showing numbers that do not add up.
  *
- * Not measured here, because the plugin does not store them: lead source, first-response time, revenue and
- * refunds, location and service duration per appointment, and enquiry-to-booking conversion. Those are named
- * as gaps on the report screen rather than shown as zero.
+ * Booked minutes are measured from each active appointment's stored start and end. Not measured here, because
+ * the plugin does not store them: lead source per appointment, first-response time, revenue and refunds,
+ * location capacity (so no utilisation rate), and enquiry-to-booking conversion. Those are named as gaps on
+ * the report screen rather than shown as zero.
  *
  * @package titan-zero-trades-front-desk
  */
@@ -46,6 +47,16 @@ final class TZFD_Booking_Report_Summary {
 			$key   = in_array( $class, array( 'confirmed', 'pending', 'attended', 'cancelled' ), true ) ? $class : 'other';
 			$days[ $item['date'] ]['appointments']++;
 			$days[ $item['date'] ][ $key ]++;
+			if ( 'cancelled' !== $key ) {
+				// Booked minutes come from the stored start and end of each active appointment. Missing or
+				// impossible times are counted as unknown, never guessed.
+				$minutes = self::slot_minutes( $item );
+				if ( null === $minutes ) {
+					$days[ $item['date'] ]['duration_unknown']++;
+				} else {
+					$days[ $item['date'] ]['booked_minutes'] += $minutes;
+				}
+			}
 			$counted++;
 		}
 
@@ -86,7 +97,25 @@ final class TZFD_Booking_Report_Summary {
 	}
 
 	private static function blank() {
-		return array( 'appointments' => 0, 'confirmed' => 0, 'pending' => 0, 'attended' => 0, 'cancelled' => 0, 'other' => 0 );
+		return array(
+			'appointments' => 0, 'confirmed' => 0, 'pending' => 0, 'attended' => 0, 'cancelled' => 0, 'other' => 0,
+			'booked_minutes' => 0, 'duration_unknown' => 0,
+		);
+	}
+
+	/** Minutes between the stored start and end of an item ("HH:MM"), or null when either is missing or invalid. */
+	private static function slot_minutes( $item ) {
+		$start = self::clock( $item['start'] ?? null );
+		$end   = self::clock( $item['end'] ?? null );
+		if ( null === $start || null === $end ) { return null; }
+		$minutes = $end - $start;
+		return ( $minutes > 0 && $minutes <= 1440 ) ? $minutes : null;
+	}
+
+	private static function clock( $value ) {
+		if ( ! is_string( $value ) || ! preg_match( '/^([0-9]{1,2}):([0-9]{2})$/D', $value, $p ) ) { return null; }
+		if ( (int) $p[1] > 23 || (int) $p[2] > 59 ) { return null; }
+		return (int) $p[1] * 60 + (int) $p[2];
 	}
 
 	private static function day( $value ) {

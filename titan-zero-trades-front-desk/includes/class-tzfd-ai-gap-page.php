@@ -57,7 +57,7 @@ final class TZFD_Ai_Gap_Page {
 
 	public static function handle_merge() {
 		if ( ! current_user_can( self::CAP ) ) {
-			wp_die( esc_html__( 'You are not allowed to change FAQ gaps.', 'titan-zero-trades-front-desk' ), 403 );
+			wp_die( esc_html__( 'You are not allowed to change FAQ gaps.', 'titan-zero-trades-front-desk' ), '', array( 'response' => 403 ) );
 		}
 		check_admin_referer( self::MERGE_NONCE );
 		$cid  = self::company_id();
@@ -77,7 +77,7 @@ final class TZFD_Ai_Gap_Page {
 
 	public static function handle_review() {
 		if ( ! current_user_can( self::CAP ) ) {
-			wp_die( esc_html__( 'You are not allowed to review FAQ answers.', 'titan-zero-trades-front-desk' ), 403 );
+			wp_die( esc_html__( 'You are not allowed to review FAQ answers.', 'titan-zero-trades-front-desk' ), '', array( 'response' => 403 ) );
 		}
 		check_admin_referer( self::REVIEW_NONCE );
 		$cid   = self::company_id();
@@ -91,7 +91,7 @@ final class TZFD_Ai_Gap_Page {
 
 	public static function render() {
 		if ( ! current_user_can( self::CAP ) ) {
-			wp_die( esc_html__( 'You are not allowed to view this page.', 'titan-zero-trades-front-desk' ), 403 );
+			wp_die( esc_html__( 'You are not allowed to view this page.', 'titan-zero-trades-front-desk' ), '', array( 'response' => 403 ) );
 		}
 		$cid    = self::company_id();
 		$raw    = wp_unslash( $_GET ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only filters.

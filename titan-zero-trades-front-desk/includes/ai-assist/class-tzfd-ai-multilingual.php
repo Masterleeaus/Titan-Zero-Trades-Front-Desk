@@ -9,6 +9,7 @@
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 require_once __DIR__ . '/class-tzfd-ai-locale.php';
 require_once __DIR__ . '/class-tzfd-ai-hosted-client.php';
+require_once __DIR__ . '/../class-tzfd-scoped-store.php';
 
 final class TZFD_AI_Multilingual {
     const MAX_HOSTED_CHARS = 600;
@@ -16,23 +17,37 @@ final class TZFD_AI_Multilingual {
     const MAX_LOCALES      = 5;
     const SAVE_CAPABILITY  = 'manage_options';
 
-    /** Administrator-configured locales (canonical tags, first entry is the default). Empty until an administrator saves a list. */
-    public static function configured_locales() {
-        $stored = get_option( self::OPTION, array() );
+    /**
+     * Administrator-configured locales for one company (canonical tags, first entry is the default). Empty until an
+     * administrator saves a list. The list is stored per company through TZFD_Scoped_Store, so one company never sees
+     * or changes another company's languages. With no company (0) it is always empty.
+     *
+     * @param int|null $company Company to read. Null uses the request's company.
+     */
+    public static function configured_locales( $company = null ) {
+        $stored = TZFD_Scoped_Store::get( self::OPTION, array(), $company );
         return self::clean_locales( is_array( $stored ) ? $stored : array() );
     }
 
     /**
-     * Saves the administrator's language list. Only administrators may change it. Invalid tags are dropped, duplicates
-     * removed and the list capped at MAX_LOCALES. Returns the saved list, or false when the caller is not allowed.
+     * Saves the administrator's language list for one company. Only administrators may change it. Invalid tags are
+     * dropped, duplicates removed and the list capped at MAX_LOCALES. Returns the saved list, or false when the caller
+     * is not allowed or no company is selected.
+     *
+     * @param int|null $company Company to write. Null uses the request's company.
      */
-    public static function save_configured_locales( array $tags ) {
+    public static function save_configured_locales( array $tags, $company = null ) {
         if ( ! current_user_can( self::SAVE_CAPABILITY ) ) {
             return false;
         }
+        $company = null === $company ? TZFD_Scoped_Store::company_id() : absint( $company );
+        if ( $company < 1 ) {
+            return false;
+        }
         $clean = self::clean_locales( $tags );
-        update_option( self::OPTION, $clean, false );
-        return $clean;
+        TZFD_Scoped_Store::update( self::OPTION, $clean, $company );
+        // update_option() returns false when the value is unchanged, so confirm by reading the value back.
+        return self::configured_locales( $company ) === $clean ? $clean : false;
     }
 
     /** Reply using the saved language list and the hosted translation connector. Consent is enforced by the connector. */

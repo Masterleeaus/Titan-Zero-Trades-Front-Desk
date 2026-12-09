@@ -126,7 +126,10 @@ function lock_held() { return array_key_exists( TZFD_AI_Pairing::LOCK_OPTION, $G
 
 // ---- A. Endpoint: off by default, https only ----
 reset_state();
-check( 'A1 endpoint is empty with no constant or filter (off by default)', '' === TZFD_AI_Pairing::endpoint() );
+check( 'A1 endpoint defaults to the owner-recorded Central pairing URL (issue #456)', 'https://central.titanzero.io/api/tzfd/pair' === TZFD_AI_Pairing::endpoint() );
+reset_state();
+add_filter( 'tzfd_ai_pairing_endpoint', function () { return ''; } );
+check( 'A1b an empty filter turns pairing off', '' === TZFD_AI_Pairing::endpoint() );
 $r = pair_with( signed_reply() );
 check( 'A2 pairing is off by default: status pairing_off and no transport call', 'pairing_off' === $r['status'] && 0 === count( $GLOBALS['tz_calls'] ) );
 check( 'A3 pairing off stores nothing (no site id, no pairing, no secret)', ! array_key_exists( TZFD_AI_Pairing::SITE_OPTION, $GLOBALS['tz_opts'] ) && null === stored_record() && '' === stored_secret() );
@@ -390,6 +393,16 @@ reset_state();
 use_endpoint( ENDPOINT );
 add_filter( 'tzfd_ai_feature_hosts', function () { return 'superchargedat.work'; } );
 check( 'K10 a non-array filter result allows nothing', array() === TZFD_AI_Pairing::feature_hosts() && refused_feature( 'https://superchargedat.work/api/tzfd/ai', false ) );
+
+// ---- K2. The connector pre-check refuses before anything is stored ----
+reset_state();
+use_endpoint( ENDPOINT );
+$good_secret = $GLOBALS['tz_store'];
+check( 'K11 accepts() is true for an https endpoint, a valid site id and a 32+ character secret', TZFD_AI_Connector::accepts( FEATURE, 'site-1', $good_secret ) );
+check( 'K11b accepts() refuses an http endpoint', ! TZFD_AI_Connector::accepts( 'http://superchargedat.work/api/tzfd/ai', 'site-1', $good_secret ) );
+check( 'K11c accepts() refuses a short secret', ! TZFD_AI_Connector::accepts( FEATURE, 'site-1', 'short' ) );
+check( 'K11d accepts() refuses a bad site id', ! TZFD_AI_Connector::accepts( FEATURE, 'bad site id!', $good_secret ) );
+check( 'K11e accepts() writes nothing', null === stored_record() && '' === stored_endpoint() && '' === stored_secret() );
 
 // ---- I. Constants win over filters (defined last: a constant can be set only once) ----
 define( 'TZFD_AI_PAIRING_ENDPOINT', ENDPOINT );

@@ -6,7 +6,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
  *
  * - Consent is off by default. Nothing reaches a hosted service until the administrator grants it.
  * - Hosted calls go only through the filter below. The connector (#16, #4, #43) supplies the callback.
- *   Without a callback every call returns connector_unavailable and the local path carries on.
+ *   Without a callback every call returns connector_unavailable, and without an allowance answer it returns budget_unavailable. The local path carries on.
  * - Payloads are minimised here, for every caller: private keys are dropped and contact details are scrubbed.
  * - Hosted output is untrusted. Callers validate it again before storing or showing it.
  */
@@ -15,6 +15,7 @@ final class TZFD_Ai_Free_Core {
 	const HOSTED_FILTER            = 'tzfd_ai_hosted_request';
 	const CONSENT_WITHDRAWN_ACTION = 'tzfd_ai_consent_withdrawn';
 	const SCHEMA_VERSION           = 1;
+	const ALLOWANCE_FILTER         = 'tzfd_ai_free_allowance';
 
 	/** Operations the Free lanes may request. Anything else is refused before the filter runs. */
 	const OPERATIONS = array( 'faq.weekly', 'knowledge.improve', 'insights.summary' );
@@ -24,6 +25,16 @@ final class TZFD_Ai_Free_Core {
 		'name', 'email', 'phone', 'mobile', 'address', 'ip', 'ipaddr', 'customer', 'customer_name',
 		'message', 'enquiry', 'transcript', 'raw', 'notes', 'password', 'token', 'secret', 'api_key',
 	);
+
+	/**
+	 * Boundary for the shared hosted allowance (issue #331 budget, enforced by A15's hook when it is merged).
+	 * Until a provider answers the filter, the allowance is unknown and the call is refused (deny when unsure).
+	 * Returns the calls left this month as an int, or null when no provider has answered. Reads only: nothing is reserved here.
+	 */
+	public static function allowance_left( $operation, $company_id ) {
+		$left = apply_filters( 'tzfd_ai_free_allowance', null, (string) $operation, (int) $company_id );
+		return is_int( $left ) ? $left : null;
+	}
 
 	public static function consent_granted() {
 		$c = get_option( self::CONSENT_OPTION, array() );
@@ -54,6 +65,13 @@ final class TZFD_Ai_Free_Core {
 		$company_id = (int) $company_id;
 		if ( $company_id < 1 ) {
 			return self::fail( 'company_required' );
+		}
+		$left = self::allowance_left( $operation, $company_id );
+		if ( null === $left ) {
+			return self::fail( 'budget_unavailable' );
+		}
+		if ( $left < 1 ) {
+			return self::fail( 'budget_exhausted' );
 		}
 		$envelope = array(
 			'schema_version' => self::SCHEMA_VERSION,

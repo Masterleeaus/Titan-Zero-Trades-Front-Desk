@@ -22,6 +22,8 @@ function reset_state() {
 	$GLOBALS['tzfd_test_fired']       = array();
 	$GLOBALS['tzfd_test_scheduled']   = array();
 	$GLOBALS['tzfd_test_caps']        = true;
+	// Shared hosted allowance stub (A16, #331 boundary): 1000 calls left. A15's hook replaces it when merged.
+	add_filter( TZFD_Ai_Free_Core::ALLOWANCE_FILTER, static function () { return 1000; } );
 }
 function hosted_calls() {
 	return $GLOBALS['tzfd_test_filter_calls'][ TZFD_Ai_Free_Core::HOSTED_FILTER ] ?? 0;
@@ -129,6 +131,26 @@ $decided = TZFD_Ai_Faq_Suggestions::decide( $CO, $p['id'], 'approve', TZFD_Ai_Fa
 ok( 'approve publishes through the builder', ( $decided['status'] ?? '' ) === 'approved' && count( TZFD_Ai_Knowledge_Builder::published( $CO ) ) === 1 );
 ok( 'publishing bumps the answer cache version exactly once', TZFD_AI_Answer_Box::knowledge_version() === $before + 1 );
 
+/* ---------- shared allowance: a used-up or unknown budget holds the week, without counting an attempt ---------- */
+reset_state();
+install_facts_filter( $FACTS_7 );
+grant();
+record_boiler_questions( $CO, $NOW );
+add_filter( TZFD_Ai_Free_Core::HOSTED_FILTER, static function ( $value, $env ) {
+	return array( 'ok' => true, 'company_id' => $env['company_id'], 'data' => array( 'faqs' => array() ) );
+} );
+add_filter( TZFD_Ai_Free_Core::ALLOWANCE_FILTER, static function () { return 0; } );
+$held = TZFD_Ai_Faq_Suggestions::run_weekly( $CO, $NOW, array( array( 'label' => 'boiler repair', 'count' => 3 ) ), $FACTS_7 );
+ok( 'allowance: an exhausted budget holds the weekly batch', ( $held['status'] ?? '' ) === 'budget_held' && ( $held['error'] ?? '' ) === 'budget_exhausted' );
+ok( 'allowance: a held batch makes no hosted call', hosted_calls() === 0 );
+ok( 'allowance: a held batch does not count an attempt', empty( get_option( TZFD_Ai_Faq_Suggestions::BATCH_PREFIX . $CO . '_' . TZFD_Ai_Free_Core::week_key( $NOW ), array() )['attempts'] ?? 0 ) );
+add_filter( TZFD_Ai_Free_Core::ALLOWANCE_FILTER, static function () { return null; } );
+$unknown = TZFD_Ai_Faq_Suggestions::run_weekly( $CO, $NOW, array( array( 'label' => 'boiler repair', 'count' => 3 ) ), $FACTS_7 );
+ok( 'allowance: an unknown budget also holds the batch', ( $unknown['error'] ?? '' ) === 'budget_unavailable' && hosted_calls() === 0 );
+add_filter( TZFD_Ai_Free_Core::ALLOWANCE_FILTER, static function () { return 2; } );
+$ran = TZFD_Ai_Faq_Suggestions::run_weekly( $CO, $NOW, array( array( 'label' => 'boiler repair', 'count' => 3 ) ), $FACTS_7 );
+ok( 'allowance: once budget is back the held week runs', ( $ran['status'] ?? '' ) === 'done' && hosted_calls() === 1 );
+
 /* ---------- negative: review needs the capability, and tenant scope holds ---------- */
 $GLOBALS['tzfd_test_caps'] = false;
 $p2 = TZFD_Ai_Faq_Suggestions::decide( $CO, 'missing-id', 'approve', $FACTS_7, array(), $NOW, 1 );
@@ -161,6 +183,29 @@ ok( 'usage report is tenant-scoped: another company sees none of it', 0 === TZFD
 ok( 'usage report for company 0 or no weeks is all zero', 0 === TZFD_Ai_Faq_Suggestions::usage_report( 0, array( $wk_now ) )['total_tokens'] && 0 === TZFD_Ai_Faq_Suggestions::usage_report( $CO, array() )['total_tokens'] );
 $GLOBALS['tzfd_test_options'][ 'tz_fd_ai_faq_batch_' . $CO . '_' . $wk_next ] = array( 'status' => 'retry', 'attempts' => 1, 'usage' => array( 'input_tokens' => 999, 'output_tokens' => 999 ) );
 ok( 'a batch that did not complete is not counted, even if it holds usage', 0 === TZFD_Ai_Faq_Suggestions::usage_report( $CO, array( $wk_next ) )['batches'] );
+
+/* ---------- token and cost reporting (A16) ---------- */
+reset_state();
+install_facts_filter( $FACTS_7 );
+grant();
+record_boiler_questions( $CO, $NOW );
+add_filter( TZFD_Ai_Free_Core::HOSTED_FILTER, static function ( $value, $env ) {
+	return array( 'ok' => true, 'company_id' => $env['company_id'], 'data' => array( 'faqs' => array() ), 'usage' => array( 'input_tokens' => 50, 'output_tokens' => 30 ) );
+} );
+TZFD_Ai_Faq_Suggestions::run_weekly( $CO, $NOW, array( array( 'label' => 'boiler repair', 'count' => 3 ) ), $FACTS_7 );
+$cost_week = TZFD_Ai_Free_Core::week_key( $NOW );
+$unpriced = TZFD_Ai_Faq_Suggestions::cost_report( $CO, array( $cost_week ) );
+ok( 'cost: no owner rate means cost is not priced, not zero', $unpriced['priced'] === false && $unpriced['cost'] === null && $unpriced['currency'] === null );
+ok( 'cost: tokens are still reported when unpriced', $unpriced['input_tokens'] === 50 && $unpriced['output_tokens'] === 30 && $unpriced['total_tokens'] === 80 );
+add_filter( TZFD_Ai_Faq_Suggestions::RATE_FILTER, static function () {
+	return array( 'currency' => 'aud', 'input_per_1k' => 0.5, 'output_per_1k' => 2.0 );
+} );
+$priced = TZFD_Ai_Faq_Suggestions::cost_report( $CO, array( $cost_week ) );
+ok( 'cost: an owner rate prices measured tokens', $priced['priced'] === true && abs( $priced['cost'] - 0.085 ) < 0.00001 && $priced['currency'] === 'AUD' );
+ok( 'cost: a malformed rate is treated as no rate', TZFD_Ai_Faq_Suggestions::cost_report( $CO, array( $cost_week ) )['priced'] === true );
+add_filter( TZFD_Ai_Faq_Suggestions::RATE_FILTER, static function () { return array( 'currency' => 'AUD', 'input_per_1k' => 'free' ); } );
+ok( 'cost: a non-numeric rate is refused, not priced', TZFD_Ai_Faq_Suggestions::cost_report( $CO, array( $cost_week ) )['priced'] === false );
+ok( 'cost: recent weeks are newest first and cover four weeks', count( TZFD_Ai_Faq_Suggestions::recent_weeks( $NOW ) ) === 4 && TZFD_Ai_Faq_Suggestions::recent_weeks( $NOW )[0] === $cost_week );
 
 /* ---------- result ---------- */
 echo "Passed: {$GLOBALS['tzfd_pass']}  Failed: {$GLOBALS['tzfd_fail']}\n";

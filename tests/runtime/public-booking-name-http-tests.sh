@@ -46,7 +46,8 @@ PAGE="$B/?page_id=$PAGE_ID"
 PAGE="$(curl -s -L -o /dev/null -w '%{url_effective}' --max-time 30 "$PAGE" || true)"
 html="$(curl -s -L --max-time 30 -c "$JAR" -b "$JAR" "$PAGE" || true)"
 nonce="$(printf '%s' "$html" | grep -o '<input name="anonce"[^>]*>' | grep -o 'value="[^"]*"' | head -1 | cut -d'"' -f2)"
-seq="$(printf '%s' "$html" | grep -o 'name="tz_fd_pform_psequence" value="[^"]*"' | head -1 | sed 's/.*value="\([^"]*\)"/\1/')"
+# Attribute order is not fixed: wp_kses sorts attributes (name, type, value), so read the value from the whole tag.
+seq="$(printf '%s' "$html" | grep -o '<input[^>]*name="tz_fd_pform_psequence"[^>]*>' | head -1 | grep -o 'value="[^"]*"' | head -1 | cut -d'"' -f2)"
 if [ -n "$nonce" ] && [ -n "$seq" ]; then
   ok "public form renders with its nonce" "sequence=$seq"
 else

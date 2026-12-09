@@ -134,6 +134,9 @@ final class TZFD_Booking_Reports {
 	/** Rows read for the lead source breakdown are capped here. The caller reads one extra row to detect the cap. */
 	const MAX_ENQUIRY_ROWS = 50000;
 
+	/** The per-enquiry list on the report screen shows at most this many of the newest enquiries in range. */
+	const MAX_RECENT_ENQUIRIES = 200;
+
 	/**
 	 * UTC datetime window [start, end) covering whole days from..to inclusive, for comparing against received_utc.
 	 * @return array{start: string, end: string}|null Null for an invalid or reversed range.
@@ -171,7 +174,8 @@ final class TZFD_Booking_Reports {
 
 		$by_source = array();
 		foreach ( self::LEAD_SOURCES as $source ) { $by_source[ $source ] = 0; }
-		$total = 0;
+		$total  = 0;
+		$recent = array();
 		foreach ( $rows as $row ) {
 			if ( ! is_array( $row ) || ! is_string( $row['received_utc'] ?? null ) ||
 				! preg_match( '/^([0-9]{4}-[0-9]{2}-[0-9]{2}) [0-9]{2}:[0-9]{2}:[0-9]{2}$/D', $row['received_utc'], $m ) ) {
@@ -180,15 +184,23 @@ final class TZFD_Booking_Reports {
 			$day = self::date( $m[1] );
 			if ( null === $day ) { throw new InvalidArgumentException( 'invalid_received_utc' ); }
 			if ( $day < $f || $day > $t ) { continue; }
-			$by_source[ self::normalise_lead_source( $row['source'] ?? null ) ]++;
+			$source = self::normalise_lead_source( $row['source'] ?? null );
+			$by_source[ $source ]++;
 			$total++;
+			// Only the received time and the mapped source are kept: no names, contact fields or raw source text.
+			$recent[] = array( 'received_utc' => $row['received_utc'], 'source' => $source );
 		}
 		if ( array_sum( $by_source ) !== $total ) { throw new InvalidArgumentException( 'reconciliation_failed' ); }
+
+		usort( $recent, function ( $a, $b ) { return strcmp( $b['received_utc'], $a['received_utc'] ); } );
+		$recent = array_slice( $recent, 0, self::MAX_RECENT_ENQUIRIES );
 
 		return array(
 			'range'          => array( 'from' => $f, 'to' => $t ),
 			'total'          => $total,
 			'by_lead_source' => $by_source,
+			'recent'         => $recent,
+			'recent_shown'   => count( $recent ),
 			'reconciled'     => true,
 		);
 	}

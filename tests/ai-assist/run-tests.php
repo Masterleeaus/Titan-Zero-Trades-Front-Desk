@@ -262,14 +262,16 @@ t( 'customer-level role without tz_fd_access cannot read summaries', TZFD_AI_Con
 // ---- #143 administrator-configured languages: capability gate, invalid tags, cap ----
 if ( ! function_exists( 'current_user_can' ) ) { function current_user_can( $cap ) { return ! empty( $GLOBALS['t_caps'][ $cap ] ); } }
 if ( ! function_exists( 'update_option' ) ) { function update_option( $k, $v, $autoload = null ) { $GLOBALS['t_opts'][ $k ] = $v; return true; } }
+if ( ! function_exists( 'absint' ) ) { function absint( $v ) { return abs( (int) $v ); } }
 $GLOBALS['t_opts'] = array();
 $GLOBALS['t_caps'] = array( 'manage_options' => false );
-t( 'language list refused for non-administrator', TZFD_AI_Multilingual::save_configured_locales( array( 'es' ) ) === false && TZFD_AI_Multilingual::configured_locales() === array() );
+// Issue #402: the list is kept per company. Company 3 is the tenant used here.
+t( 'language list refused for non-administrator', TZFD_AI_Multilingual::save_configured_locales( array( 'es' ), 3 ) === false && TZFD_AI_Multilingual::configured_locales( 3 ) === array() );
 $GLOBALS['t_caps'] = array( 'manage_options' => true );
-$saved = TZFD_AI_Multilingual::save_configured_locales( array( 'en-AU', '<script>', 'es', 'es', 'fr', 'ar', 'de', 'it' ) );
+$saved = TZFD_AI_Multilingual::save_configured_locales( array( 'en-AU', '<script>', 'es', 'es', 'fr', 'ar', 'de', 'it' ), 3 );
 t( 'administrator list drops invalid tags and duplicates', $saved === array( 'en-AU', 'es', 'fr', 'ar', 'de' ) );
-t( 'administrator list capped at five with default first', TZFD_AI_Multilingual::configured_locales() === array( 'en-AU', 'es', 'fr', 'ar', 'de' ) && count( $saved ) === TZFD_AI_Multilingual::MAX_LOCALES );
-t( 'list of only invalid tags saves nothing', TZFD_AI_Multilingual::save_configured_locales( array( '<b>', '' ) ) === array() );
+t( 'administrator list capped at five with default first', TZFD_AI_Multilingual::configured_locales( 3 ) === array( 'en-AU', 'es', 'fr', 'ar', 'de' ) && count( $saved ) === TZFD_AI_Multilingual::MAX_LOCALES );
+t( 'list of only invalid tags saves nothing', TZFD_AI_Multilingual::save_configured_locales( array( '<b>', '' ), 3 ) === array() );
 
 // ---- #145 summary access: non-owner and empty input ----
 $empty_sum = TZFD_AI_Conversation_Summary::summarise( array(), true, array(), $owner_caps );

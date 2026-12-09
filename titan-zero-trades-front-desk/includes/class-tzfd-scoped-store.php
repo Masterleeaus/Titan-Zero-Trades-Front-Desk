@@ -43,6 +43,8 @@ final class TZFD_Scoped_Store {
         'tz_fd_dashboard_columnlabels',
         'tz_fd_dashboard_capability',
         'tz_fd_dashboard_compactview',
+        // Reply languages (issue #402). A site-wide value saved before scoping goes to the default company only.
+        'tzfd_ai_languages',
         // Legacy site-wide service and resource settings, migrated only to the default company.
         'titan_zero_front_desk_resource_catalog_v1',
         'titan_zero_front_desk_service_details_v1',

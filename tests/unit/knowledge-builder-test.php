@@ -24,6 +24,8 @@ function reset_state( $can_edit = true ) {
 	$GLOBALS['tzfd_test_fired']        = array();
 	$GLOBALS['tzfd_test_caps']         = $can_edit;
 	TZFD_Ai_Free_Core::set_consent( false, 0 );
+	// Shared hosted allowance stub (A16, #331 boundary): 1000 calls left. A15's hook replaces it when merged.
+	add_filter( TZFD_Ai_Free_Core::ALLOWANCE_FILTER, static function () { return 1000; } );
 }
 function raw_company( $cid ) {
 	$all = get_option( TZFD_Ai_Knowledge_Builder::OPTION, array() );
@@ -156,6 +158,21 @@ add_filter( TZFD_Ai_Free_Core::HOSTED_FILTER, static function ( $value, $envelop
 $grounded = TZFD_Ai_Knowledge_Builder::store_suggestion( $CO, $sug['id'], $FACTS, $NOW + 3 );
 ok( 'suggestion: a grounded suggestion is stored beside the entry', ( $grounded['ok'] ?? false ) && 'Our call-out fee is $80.' === ( raw_company( $CO )['entries'][ $sug['id'] ]['suggestion']['text'] ?? '' ) );
 ok( 'suggestion: storing a suggestion does not change the entry answer', 'The call-out fee is $80.' === raw_company( $CO )['entries'][ $sug['id'] ]['answer'] );
+/* ---------- shared allowance: refused when unknown or used up (A16) ---------- */
+add_filter( TZFD_Ai_Free_Core::HOSTED_FILTER, static function ( $value, $envelope ) {
+	return array( 'ok' => true, 'company_id' => $envelope['company_id'], 'data' => array( 'suggestion' => 'Our call-out fee is $80.' ), 'usage' => array() );
+} );
+add_filter( TZFD_Ai_Free_Core::ALLOWANCE_FILTER, static function () { return null; } );
+$calls_before = $GLOBALS['tzfd_test_filter_calls'][ TZFD_Ai_Free_Core::HOSTED_FILTER ] ?? 0;
+$unknown = TZFD_Ai_Knowledge_Builder::store_suggestion( $CO, $sug['id'], $FACTS, $NOW + 4 );
+ok( 'allowance: unknown allowance refuses the suggestion (deny when unsure)', ( $unknown['error'] ?? '' ) === 'budget_unavailable' );
+ok( 'allowance: refused call never reaches the hosted filter', ( $GLOBALS['tzfd_test_filter_calls'][ TZFD_Ai_Free_Core::HOSTED_FILTER ] ?? 0 ) === $calls_before );
+add_filter( TZFD_Ai_Free_Core::ALLOWANCE_FILTER, static function () { return 0; } );
+$used = TZFD_Ai_Knowledge_Builder::store_suggestion( $CO, $sug['id'], $FACTS, $NOW + 5 );
+ok( 'allowance: an exhausted allowance refuses the suggestion', ( $used['error'] ?? '' ) === 'budget_exhausted' );
+add_filter( TZFD_Ai_Free_Core::ALLOWANCE_FILTER, static function () { return 1; } );
+$last = TZFD_Ai_Knowledge_Builder::store_suggestion( $CO, $sug['id'], $FACTS, $NOW + 6 );
+ok( 'allowance: one call left is enough', ( $last['ok'] ?? false ) === true );
 TZFD_Ai_Free_Core::set_consent( false, 0 );
 
 /* ---------- result ---------- */

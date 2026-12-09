@@ -178,6 +178,10 @@ MULTI_RC=${PIPESTATUS[0]}
 [ "$MULTI_RC" -eq 0 ] || echo "FAIL multilingual-wp -- exit status $MULTI_RC" | tee -a "$LOG"
 echo "--- conversation summary screen, privacy export and erase, tenant and access (ai-summary-screen-wp-tests.php, issue #402)"
 $WP_CLI --allow-root --path="$WP_ROOT" eval-file "$HERE/ai-summary-screen-wp-tests.php" --user=1 2>&1 | tee -a "$LOG"
+echo "--- monthly insights admin page over HTTP (monthly-insights-http-tests.sh, issue #402 A13)"
+B="$URL" TZFD_RT_ADMIN_PASS="$TZFD_RT_ADMIN_PASS" TZFD_RT_SUB_PASS="$TZFD_RT_SUB_PASS" "$HERE/monthly-insights-http-tests.sh" 2>&1 | tee -a "$LOG"
+INSIGHTS_RC=${PIPESTATUS[0]}
+[ "$INSIGHTS_RC" -eq 0 ] || echo "FAIL monthly-insights-http -- exit status $INSIGHTS_RC" | tee -a "$LOG"
 
 # Destructive: last, in its own process.
 echo "--- opt-in uninstall (uninstall-wipe-check.php)"

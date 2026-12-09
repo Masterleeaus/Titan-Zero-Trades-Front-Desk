@@ -906,15 +906,15 @@ if ( ! class_exists( 'TZFD_Onboarding' ) )
             return array();
         }
 
-        /** Tick boxes for the suggested enquiry tags, inside the finish form. All are ticked by default. */
+        /** Tick boxes for the suggested enquiry tags, inside the finish form. None is ticked by default (off by default). */
         private static function render_tag_confirmation( array $draft )
         {
             $tags = self::offered_tags( $draft );
             if ( empty( $tags ) ) return;
             echo '<fieldset><legend><strong>' . esc_html__( 'Enquiry tags (optional)', 'titan-zero-trades-front-desk' ) . '</strong></legend>';
-            echo '<p class="description">' . esc_html__( 'Untick any tag you do not want. The ticked tags are saved when you finish setup.', 'titan-zero-trades-front-desk' ) . '</p>';
+            echo '<p class="description">' . esc_html__( 'Tick each tag you want. Nothing is saved unless you tick it. The ticked tags are saved when you finish setup.', 'titan-zero-trades-front-desk' ) . '</p>';
             foreach ( $tags as $tag ) {
-                echo '<p><label><input type="checkbox" name="ai_tags[]" value="' . esc_attr( $tag ) . '" checked /> ' . esc_html( $tag ) . '</label></p>';
+                echo '<p><label><input type="checkbox" name="ai_tags[]" value="' . esc_attr( $tag ) . '" /> ' . esc_html( $tag ) . '</label></p>';
             }
             echo '</fieldset>';
         }

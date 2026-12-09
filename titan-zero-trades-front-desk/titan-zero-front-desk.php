@@ -336,6 +336,9 @@ if ( ! function_exists( 'tzfd_activate' ) ) {
         // failure from an earlier attempt is cleared first.
         delete_option( TZFD_Call_Lifecycle::FAILURE_OPTION );
         TZFD_Call_Lifecycle::run_install();
+        // Keep the stored legacy AI key on upgrade (owner decision, 2026-12-09). 3.0.128 deletes the key the
+        // first time an admin loads it unless this flag is set, so a rollback to 3.0.128 would lose the key.
+        update_option( 'tz_fd_ai_connector_migration_20261015', 1, false );
         if ( class_exists( 'TZFD_Business_Schema' ) ) { TZFD_Business_Schema::run(); }
         global $tzfd_plugin;
         if ( is_object( $tzfd_plugin ) && method_exists( $tzfd_plugin, 'install' ) ) { $tzfd_plugin->install( false ); }

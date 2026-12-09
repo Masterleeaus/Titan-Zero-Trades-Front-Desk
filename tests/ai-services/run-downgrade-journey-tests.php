@@ -42,7 +42,11 @@ function check_admin_referer( $action ) {
     if ( ! $GLOBALS['tz_nonce_ok'] ) { throw new TZ_Journey_Stop( 'nonce' ); }
     return 1;
 }
-function wp_die( $message = '', $code = 0 ) { throw new TZ_Journey_Stop( 'wp_die ' . $code ); }
+// WordPress takes the HTTP status from the third argument, array( 'response' => 403 ), not from the title.
+function wp_die( $message = '', $title = '', $args = array() ) {
+    $status = is_array( $args ) && isset( $args['response'] ) ? (int) $args['response'] : 0;
+    throw new TZ_Journey_Stop( 'wp_die ' . $status );
+}
 function wp_safe_redirect( $url ) { $GLOBALS['tz_redirect'] = $url; throw new TZ_Journey_Stop( 'redirect' ); }
 function add_query_arg( $args, $url ) { return $url . '?' . http_build_query( $args ); }
 function admin_url( $path = '' ) { return 'https://site.test/wp-admin/' . $path; }

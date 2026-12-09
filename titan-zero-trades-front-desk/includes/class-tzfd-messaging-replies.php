@@ -67,7 +67,13 @@ final class TZFD_Messaging_Replies {
             return new WP_Error( 'tzfd_messaging_unauthorised', __( 'Invalid messaging request.', 'titan-zero-trades-front-desk' ), array( 'status' => 401 ) );
         }
         $result = self::process( $event['company_id'], $event['provider'], $event['event_id'], $event['from'], $event['body'], $event['consent'] );
-        if ( is_wp_error( $result ) ) { return $result; }
+        if ( is_wp_error( $result ) ) {
+            // A write failed and the provider will retry. Release the signature claimed in authorise(), or the retry is refused as a replay.
+            if ( 503 === ( is_array( $result->data ) ? (int) ( $result->data['status'] ?? 0 ) : 0 ) ) {
+                TZFD_Signed_Request::release_signature( (string) $request->get_header( 'x-tzfd-signature' ) );
+            }
+            return $result;
+        }
         return new WP_REST_Response( $result, 200 );
     }
 
@@ -145,6 +151,10 @@ final class TZFD_Messaging_Replies {
         }
         if ( TZFD_Contact_Rules::INTENT_START === $intent ) {
             if ( ! TZFD_Contact_Actions::set_opt_out( $company_id, $conv, false ) ) {
+                return new WP_Error( 'tzfd_messaging_optin_unsaved', __( 'Opt-in could not be saved. Please retry.', 'titan-zero-trades-front-desk' ), array( 'status' => 503 ) );
+            }
+            // The shared outbox held the STOP too. Clear it, or later replies to this number are refused at queue time.
+            if ( ! TZFD_Outbox::opt_in( $e164 ) ) {
                 return new WP_Error( 'tzfd_messaging_optin_unsaved', __( 'Opt-in could not be saved. Please retry.', 'titan-zero-trades-front-desk' ), array( 'status' => 503 ) );
             }
             return array( 'ok' => true, 'action' => 'opt_in' );

@@ -2270,6 +2270,18 @@ public function render_form_admin( $atts ) {
             return; // in the case it shouldn't break the whole process
         }
 
+        // Multi-location commit check (issue #369, T2). A booking that names no location is unchanged. No server-built
+        // snapshot source exists yet, so a booking that names a location is refused (fail closed).
+        require_once __DIR__ . '/includes/class-tzfd-multi-location-commit.php';
+        $tzfd_location_check = TZFD_Multi_Location_Commit::revalidate( (int) TZFD_Scoped_Store::company_id(), $tzfd_local_params, null );
+        if ( empty( $tzfd_location_check['ok'] ) ) {
+            do_action( 'tzfd_process_data_insert_failed', $tzfd_local_params );
+            do_action( 'tz_fd_process_data_insert_failed', $tzfd_local_params ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- legacy alias: fires the pre-rename hook name for one release
+            echo esc_html__( 'This location cannot take the booking at this time. Choose another time or location.', 'titan-zero-trades-front-desk' );
+            $this->endSubmission();
+            return;
+        }
+
         // Keep initial insert and final booking payload atomic. A failed final
         // write must not leave an incomplete booking visible to future readers.
         require_once __DIR__ . '/includes/class-tzfd-final-booking-write.php';

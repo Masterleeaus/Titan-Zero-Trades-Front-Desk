@@ -168,7 +168,7 @@ final class TZFD_AI_Smart_Reply_Screen {
         $nonce   = isset( $_POST[ self::NONCE_FIELD ] ) ? wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST[ self::NONCE_FIELD ] ) ), self::SEND_NONCE ) : false;
         $company = (int) TZFD_Scoped_Store::company_id(); // company only from the request context, never from the form
         $id      = isset( $_POST['enquiry'] ) ? absint( wp_unslash( $_POST['enquiry'] ) ) : 0;
-        $body    = isset( $_POST['body'] ) ? (string) wp_unslash( $_POST['body'] ) : '';
+        $body    = isset( $_POST['body'] ) ? sanitize_textarea_field( wp_unslash( $_POST['body'] ) ) : '';
         $confirm = isset( $_POST['confirm_send'] ) && '1' === sanitize_text_field( wp_unslash( $_POST['confirm_send'] ) );
         if ( ! $confirm ) {
             $result = array( 'status' => 'not_confirmed' );

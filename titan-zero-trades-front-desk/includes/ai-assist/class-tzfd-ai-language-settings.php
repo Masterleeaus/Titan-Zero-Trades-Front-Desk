@@ -5,10 +5,11 @@
  * - Only administrators (manage_options) can open the screen or save; the save is refused again inside
  *   TZFD_AI_Multilingual::save_configured_locales().
  * - The form posts to admin-post.php with a nonce; the nonce and capability are checked before anything is written.
- * - The stored list is site-wide (one option, not per company). Nothing on this screen calls a hosted service.
+ * - The stored list is kept per company (TZFD_Scoped_Store). Nothing on this screen calls a hosted service.
  */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 require_once __DIR__ . '/class-tzfd-ai-multilingual.php';
+require_once __DIR__ . '/../class-tzfd-scoped-store.php';
 
 final class TZFD_AI_Language_Settings {
     const PAGE   = 'tzfd-ai-languages';
@@ -45,7 +46,9 @@ final class TZFD_AI_Language_Settings {
         check_admin_referer( self::NONCE );
         $raw    = isset( $_POST[ self::FIELD ] ) ? wp_unslash( $_POST[ self::FIELD ] ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified by check_admin_referer above.
         $tags   = self::parse_input( $raw );
-        if ( count( $tags ) > 0 && count( TZFD_AI_Multilingual::clean_locales( $tags ) ) === 0 ) {
+        if ( TZFD_Scoped_Store::company_id() < 1 ) {
+            $status = 'no_company'; // The list is kept per company, so there is nowhere to save it.
+        } elseif ( count( $tags ) > 0 && count( TZFD_AI_Multilingual::clean_locales( $tags ) ) === 0 ) {
             $status = 'invalid'; // Every tag was rejected: keep the stored list unchanged.
         } else {
             $saved  = TZFD_AI_Multilingual::save_configured_locales( $tags );
@@ -69,6 +72,8 @@ final class TZFD_AI_Language_Settings {
             echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'Reply languages saved.', 'titan-zero-trades-front-desk' ) . '</p></div>';
         } elseif ( 'invalid' === $status ) {
             echo '<div class="notice notice-error"><p>' . esc_html__( 'None of the tags were valid. The list was not changed.', 'titan-zero-trades-front-desk' ) . '</p></div>';
+        } elseif ( 'no_company' === $status ) {
+            echo '<div class="notice notice-error"><p>' . esc_html__( 'No company is selected, so reply languages cannot be saved. The list was not changed.', 'titan-zero-trades-front-desk' ) . '</p></div>';
         } elseif ( 'forbidden' === $status ) {
             echo '<div class="notice notice-error"><p>' . esc_html__( 'You are not allowed to change reply languages.', 'titan-zero-trades-front-desk' ) . '</p></div>';
         }

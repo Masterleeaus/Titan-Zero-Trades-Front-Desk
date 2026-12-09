@@ -89,6 +89,8 @@ include_once dirname( __FILE__ ) . '/includes/ai-assist/class-tzfd-ai-language-s
 TZFD_AI_Language_Settings::register();
 include_once dirname( __FILE__ ) . '/includes/ai-assist/class-tzfd-ai-smart-reply-screen.php';
 TZFD_AI_Smart_Reply_Screen::register();
+include_once dirname( __FILE__ ) . '/includes/ai-assist/class-tzfd-ai-summary-screen.php';
+TZFD_AI_Summary_Screen::register();
 include_once dirname( __FILE__ ) . '/includes/class-tzfd-admin-notices.php';
 include_once dirname( __FILE__ ) . '/includes/class-tzfd-booking-view.php';
 include_once dirname( __FILE__ ) . '/includes/class-tzfd-admin-layout.php';

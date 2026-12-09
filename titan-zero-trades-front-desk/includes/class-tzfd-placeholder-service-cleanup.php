@@ -22,6 +22,7 @@ final class TZFD_Placeholder_Service_Cleanup {
         global $wpdb;
         $forms    = $wpdb->prefix . TZFD_Tables::FORMS;
         $bookings = $wpdb->prefix . TZFD_Tables::BOOKINGS;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- one-time upgrade read of every form; it must see current data and is never repeated after the option is set.
         $rows     = $wpdb->get_results( $wpdb->prepare( 'SELECT id, form_structure FROM %i', $forms ), ARRAY_A );
         if ( ! is_array( $rows ) ) { return array(); } // Query failed: do not mark the upgrade as done.
 
@@ -39,12 +40,14 @@ final class TZFD_Placeholder_Service_Cleanup {
             }
             if ( ! $changed ) { continue; }
 
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- live booking count gates the delete; a cached value could miss a new booking, so it must not be cached.
             $used = $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE formid = %d', $bookings, $id ) );
             if ( null === $used ) { $report['failed'][] = $id; continue; }
             if ( (int) $used > 0 ) { $report['kept'][] = $id; continue; }
 
             $json = wp_json_encode( $structure );
             if ( false === $json ) { $report['failed'][] = $id; continue; }
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- one-time write to the forms table; there is no cached value to refresh or delete.
             $ok = $wpdb->update( $forms, array( 'form_structure' => $json ), array( 'id' => $id ) );
             if ( false === $ok ) { $report['failed'][] = $id; } else { $report['changed'][] = $id; }
         }

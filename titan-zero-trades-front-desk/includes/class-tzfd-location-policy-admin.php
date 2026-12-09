@@ -32,11 +32,10 @@ final class TZFD_Location_Policy_Admin {
 		$mode = isset( $_POST['mode'] ) ? sanitize_key( wp_unslash( $_POST['mode'] ) ) : '';
 		if ( ! in_array( $mode, array( 'enable', 'disable' ), true ) ) { self::back( 'unknown_mode' ); }
 		$ids = array();
-		$raw_ids = isset( $_POST['rule_ids'] ) ? wp_unslash( $_POST['rule_ids'] ) : null;
-		if ( is_array( $raw_ids ) ) {
-			foreach ( array_slice( $raw_ids, 0, self::MAX + 1 ) as $raw ) {
-				if ( is_string( $raw ) ) { $ids[] = sanitize_text_field( $raw ); }
-			}
+		// Only string entries are kept, each sanitized; non-string entries are dropped as before.
+		$raw_ids = isset( $_POST['rule_ids'] ) && is_array( $_POST['rule_ids'] ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['rule_ids'] ) ) : array();
+		foreach ( array_slice( $raw_ids, 0, self::MAX + 1 ) as $clean ) {
+			if ( '' !== $clean ) { $ids[] = $clean; }
 		}
 		$result = TZFD_Location_Policy_Store::bulk_set_enabled( $company, get_current_user_id(), $ids, 'enable' === $mode, time() );
 		self::back( $result['ok'] ? 'policy_' . $result['code'] : 'policy_refused_' . $result['code'] );

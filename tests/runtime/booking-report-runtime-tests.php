@@ -111,6 +111,11 @@ $br_lead_html = ob_get_clean();
 unset( $_GET['from'], $_GET['to'] );
 tzfd_br_ok( 'booking-report: lead source table shows phone 1, web form 1, unknown 1, total 3', false !== strpos( $br_lead_html, '<td>Phone</td><td>1</td>' ) && false !== strpos( $br_lead_html, '<td>Web form</td><td>1</td>' ) && false !== strpos( $br_lead_html, '<td>Unknown</td><td>1</td>' ) && false !== strpos( $br_lead_html, '<th>Total</th><th>3</th>' ) );
 tzfd_br_ok( 'booking-report: lead source figures leave out enquirer name and email', false === strpos( $br_lead_html, 'rt-enquirer@example.test' ) && false === strpos( $br_lead_html, 'RT Enquirer' ) );
+// Per-enquiry list: exactly the three in-range enquiries of this company, newest first, no other company and no out-of-range row.
+tzfd_br_ok( 'booking-report: recent enquiries list has the three in-range rows only', 3 === preg_match_all( '/<td>2031-01-0[1-3] [0-9]{2}:[0-9]{2}:[0-9]{2}<\/td>/', $br_lead_html ) && false === strpos( $br_lead_html, '2031-01-04' ) );
+tzfd_br_ok( 'booking-report: recent enquiries list is newest first', strpos( $br_lead_html, '2031-01-03 23:59:59' ) < strpos( $br_lead_html, '2031-01-01 09:00:00' ) );
+// Booked minutes: 60 + 60 active; the cancelled 11:00-12:00 appointment is not counted.
+tzfd_br_ok( 'booking-report: booked minutes count active appointments only (120)', false !== strpos( $br_html, '120 booked minutes on active appointments.' ) );
 
 // 3. Permission isolation: a non-administrator sees nothing, whichever roles exist on this site.
 // A temporary editor and a temporary subscriber are created here, so the check never depends on existing users.

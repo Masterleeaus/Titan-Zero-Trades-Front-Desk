@@ -45,6 +45,21 @@ function tzfd_test_lead_source_breakdown() {
 	tzfd_assert_same( $B::LEAD_SOURCES, array_keys( $b['by_lead_source'] ), 'every lead source key is present in order' );
 	tzfd_assert( $b['reconciled'] === true, 'breakdown is reconciled' );
 
+	// Per-enquiry list (T1): newest first, in range only, mapped source, and only received time and source kept.
+	tzfd_assert_same( 4, $b['recent_shown'], 'recent list holds every in-range enquiry when under the cap' );
+	tzfd_assert_same( '2026-05-31 23:59:59', $b['recent'][0]['received_utc'], 'recent list is sorted newest first' );
+	tzfd_assert_same( 'phone', $b['recent'][0]['source'], 'recent list shows the mapped source' );
+	tzfd_assert_same( array( 'received_utc', 'source' ), array_keys( $b['recent'][0] ), 'recent rows carry only received time and source' );
+	tzfd_assert( false === strpos( json_encode( $b['recent'] ), 'radio' ), 'recent list never shows raw unlisted source text' );
+	$many_recent = array();
+	for ( $i = 0; $i < $B::MAX_RECENT_ENQUIRIES + 50; $i++ ) {
+		$many_recent[] = array( 'source' => 'phone', 'received_utc' => sprintf( '2026-05-%02d 10:00:00', 1 + ( $i % 28 ) ) );
+	}
+	$capped = $B::lead_source_breakdown( '2026-05-01', '2026-05-31', $many_recent );
+	tzfd_assert_same( $B::MAX_RECENT_ENQUIRIES + 50, $capped['total'], 'capped list still counts every enquiry in the totals' );
+	tzfd_assert_same( $B::MAX_RECENT_ENQUIRIES, $capped['recent_shown'], 'recent list is capped at MAX_RECENT_ENQUIRIES' );
+	tzfd_assert_same( 50 + $B::MAX_RECENT_ENQUIRIES, $capped['by_lead_source']['phone'], 'per-source count is not capped with the list' );
+
 	$empty = $B::lead_source_breakdown( '2025-01-01', '2025-01-31', $rows );
 	tzfd_assert_same( 0, $empty['total'], 'empty range has zero total' );
 	tzfd_assert_same( 0, array_sum( $empty['by_lead_source'] ), 'empty range has zero per-source counts' );
@@ -67,6 +82,11 @@ function tzfd_test_lead_source_breakdown() {
 	tzfd_assert( false !== strpos( $admin, 'TZFD_Company_Read_Context::id()' ), 'lead source read takes the company from the read context' );
 	tzfd_assert_same( 3, substr_count( $admin, 'current_user_can( self::CAP )' ), 'menu, render and CSV export each still check the report capability' );
 	tzfd_assert( false !== strpos( $admin, "check_admin_referer( 'tzfd_booking_report_csv' )" ), 'CSV export still verifies its nonce' );
+	tzfd_assert( false !== strpos( $admin, "foreach ( \$lead['breakdown']['recent'] as \$enquiry )" ), 'recent enquiry list is rendered from the scoped breakdown only' );
+	tzfd_assert( false !== strpos( $admin, "esc_html( \$enquiry['received_utc'] ) . '</td><td>' . esc_html( self::lead_source_label(" ), 'recent enquiry rows show only received time and the source label' );
+	tzfd_assert_same( 1, substr_count( $admin, 'self::lead_sources( $from, $to )' ), 'lead source read is called once, from render' );
+	tzfd_assert( false !== strpos( $admin, "if ( ! current_user_can( self::CAP ) ) { return; }\n\t\tlist( \$from, \$to )" ), 'render returns before any read when the viewer lacks the capability' );
+	tzfd_assert( false !== strpos( $admin, "TZFD_Booking_Reports::csv( array( 'date', 'appointments', 'cancelled', 'active' )" ), 'CSV export keeps the date and count columns only, with no per-enquiry rows' );
 }
 
 // Run on its own (php tests/unit/<this file>): one PASS or FAIL line per assertion, exit 1 on failure.

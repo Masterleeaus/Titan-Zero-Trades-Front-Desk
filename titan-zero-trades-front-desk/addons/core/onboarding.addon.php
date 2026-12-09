@@ -851,6 +851,7 @@ if ( ! class_exists( 'TZFD_Onboarding' ) )
             if ( ! empty( $plan['faqs'] ) ) {
                 $entries = TZFD_Faq_Retrieval::all_entries( $company );
                 foreach ( $plan['faqs'] as $faq ) {
+                    // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude -- 'exclude' is the FAQ entry schema key read by TZFD_Faq_Retrieval (not a get_posts() argument); the array is empty and no post query runs.
                     $entries[] = array( 'question' => $faq['question'], 'answer' => $faq['answer'], 'keywords' => array(), 'exclude' => array(), 'approved' => false );
                     $written++;
                 }

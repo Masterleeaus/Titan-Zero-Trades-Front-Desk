@@ -20,6 +20,8 @@ function reset_state() {
 	$GLOBALS['tzfd_test_filter_calls'] = array();
 	$GLOBALS['tzfd_test_fired'] = array();
 	$GLOBALS['tzfd_test_caps'] = false;
+	// Shared hosted allowance stub (A16, #331 boundary): 1000 calls left. A15's hook replaces it when merged.
+	add_filter( TZFD_Ai_Free_Core::ALLOWANCE_FILTER, static function () { return 1000; } );
 }
 /** Installs a fake hosted connector. $fn receives the envelope and returns the connector's reply. */
 function connector( callable $fn ) {

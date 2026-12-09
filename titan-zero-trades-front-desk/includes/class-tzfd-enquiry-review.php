@@ -201,7 +201,11 @@ final class TZFD_Enquiry_Review {
             wp_nonce_field( self::NONCE, self::NONCE_FIELD );
             echo '<select name="status" aria-label="' . esc_attr__( 'New status', 'titan-zero-trades-front-desk' ) . '">';
             foreach ( self::STATUSES as $s ) { echo '<option value="' . esc_attr( $s ) . '"' . selected( (string) $r->status, $s, false ) . '>' . esc_html( ucfirst( $s ) ) . '</option>'; }
-            echo '</select> <button class="button" type="submit">' . esc_html__( 'Save', 'titan-zero-trades-front-desk' ) . '</button></form></td></tr>';
+            echo '</select> <button class="button" type="submit">' . esc_html__( 'Save', 'titan-zero-trades-front-desk' ) . '</button></form>';
+            if ( class_exists( 'TZFD_AI_Smart_Reply_Screen' ) ) {
+                echo '<p><a class="button" href="' . esc_url( TZFD_AI_Smart_Reply_Screen::preview_url( (int) $r->id ) ) . '">' . esc_html__( 'Draft reply', 'titan-zero-trades-front-desk' ) . '</a></p>';
+            }
+            echo '</td></tr>';
         }
         echo '</tbody></table></div>';
     }

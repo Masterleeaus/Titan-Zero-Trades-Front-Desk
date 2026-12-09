@@ -189,10 +189,13 @@ unset( $_GET['tzfd_ai'] );
 // Login step states (issue #504, local part): the connect control follows real configuration, never UI state.
 $GLOBALS['tz_opts'] = array();
 $_GET['tzfd_ai'] = 'connect_saved';
-check( 'pairing_ready is off with no endpoint (the default)', 'off' === TZFD_AI_Services_Page::pairing_ready() );
+// The endpoint now defaults to the owner-recorded Central URL, so turn it off explicitly for this state.
+$GLOBALS['tz_filters']['tzfd_ai_pairing_endpoint'] = function () { return ''; };
+check( 'pairing_ready is off with no endpoint', 'off' === TZFD_AI_Services_Page::pairing_ready() );
 $html = render_page();
 check( 'off state: connect control is disabled and says pairing is not available', 1 === preg_match( '/<button type="submit" class="button button-secondary" disabled>/', $html ) && false !== strpos( $html, 'not available on this site yet' ) );
 check( 'off state: a next-step line asks the owner to connect', false !== strpos( $html, 'Next step: connect the hosted account below.' ) );
+unset( $GLOBALS['tz_filters']['tzfd_ai_pairing_endpoint'] );
 unset( $_GET['tzfd_ai'] );
 
 $GLOBALS['tz_filter_values']['tzfd_ai_pairing_endpoint'] = 'https://central.titanzero.io/api/tzfd/pair';

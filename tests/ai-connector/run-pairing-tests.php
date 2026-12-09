@@ -126,7 +126,10 @@ function lock_held() { return array_key_exists( TZFD_AI_Pairing::LOCK_OPTION, $G
 
 // ---- A. Endpoint: off by default, https only ----
 reset_state();
-check( 'A1 endpoint is empty with no constant or filter (off by default)', '' === TZFD_AI_Pairing::endpoint() );
+check( 'A1 endpoint defaults to the owner-recorded Central pairing URL (issue #456)', 'https://central.titanzero.io/api/tzfd/pair' === TZFD_AI_Pairing::endpoint() );
+reset_state();
+add_filter( 'tzfd_ai_pairing_endpoint', function () { return ''; } );
+check( 'A1b an empty filter turns pairing off', '' === TZFD_AI_Pairing::endpoint() );
 $r = pair_with( signed_reply() );
 check( 'A2 pairing is off by default: status pairing_off and no transport call', 'pairing_off' === $r['status'] && 0 === count( $GLOBALS['tz_calls'] ) );
 check( 'A3 pairing off stores nothing (no site id, no pairing, no secret)', ! array_key_exists( TZFD_AI_Pairing::SITE_OPTION, $GLOBALS['tz_opts'] ) && null === stored_record() && '' === stored_secret() );

@@ -38,7 +38,7 @@ final class TZFD_Enquiry_Triage {
         }
         if ( ! current_user_can( 'tz_fd_access' ) ) { wp_die( esc_html__( 'You do not have permission to do this.', 'titan-zero-trades-front-desk' ), '', array( 'response' => 403 ) ); }
         check_admin_referer( self::SETTING_NONCE, self::SETTING_NONCE_FIELD );
-        $value = TZFD_Enquiry_Triage_Rules::alert_setting_from_request( wp_unslash( $_POST['urgent_alert'] ?? '0' ) );
+        $value = TZFD_Enquiry_Triage_Rules::alert_setting_from_request( sanitize_text_field( wp_unslash( $_POST['urgent_alert'] ?? '0' ) ) );
         update_option( self::ALERT_OPTION, $value, false );
         wp_safe_redirect( add_query_arg( array( 'alert_setting_saved' => 1 ), admin_url( 'admin.php?page=' . TZFD_Admin_Menu::ENQUIRIES ) ) );
         exit;

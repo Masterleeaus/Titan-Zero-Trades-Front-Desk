@@ -76,7 +76,7 @@ final class TZFD_Service_Finder_Wiring {
 	 */
 	public static function selected_service( array $services ) {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only selection; validated against the catalogue below.
-		$raw = isset( $_GET[ self::PARAM_SERVICE ] ) ? wp_unslash( $_GET[ self::PARAM_SERVICE ] ) : '';
+		$raw = isset( $_GET[ self::PARAM_SERVICE ] ) ? sanitize_text_field( wp_unslash( $_GET[ self::PARAM_SERVICE ] ) ) : '';
 		if ( ! is_string( $raw ) ) {
 			return 0;
 		}
@@ -148,7 +148,7 @@ final class TZFD_Service_Finder_Wiring {
 	/** The search text as typed, trimmed and length-limited. */
 	private static function query_text() {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only search text; length-limited and matched only against the catalogue.
-		$raw = isset( $_GET[ self::PARAM_QUERY ] ) ? wp_unslash( $_GET[ self::PARAM_QUERY ] ) : '';
+		$raw = isset( $_GET[ self::PARAM_QUERY ] ) ? sanitize_text_field( wp_unslash( $_GET[ self::PARAM_QUERY ] ) ) : '';
 		if ( ! is_string( $raw ) ) {
 			return '';
 		}

@@ -957,11 +957,12 @@ if ( ! class_exists( 'TZFD_Onboarding' ) )
                 echo '<div class="notice notice-error"><p>' . esc_html( rawurldecode( $setup_error ) ) . '</p></div>';
             }
             // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only count from a redirect; no state change.
-            if ( isset( $_GET['ai_saved'] ) ) {
+            $ai_saved = isset( $_GET['ai_saved'] ) ? absint( wp_unslash( $_GET['ai_saved'] ) ) : null;
+            if ( null !== $ai_saved ) {
                 echo '<div class="notice notice-success is-dismissible"><p>' . esc_html( sprintf(
                     /* translators: %d: number of AI setup suggestions saved. */
-                    _n( '%d AI setup suggestion saved.', '%d AI setup suggestions saved.', absint( wp_unslash( $_GET['ai_saved'] ) ), 'titan-zero-trades-front-desk' ),
-                    absint( wp_unslash( $_GET['ai_saved'] ) )
+                    _n( '%d AI setup suggestion saved.', '%d AI setup suggestions saved.', $ai_saved, 'titan-zero-trades-front-desk' ),
+                    $ai_saved
                 ) ) . '</p></div>';
             }
 

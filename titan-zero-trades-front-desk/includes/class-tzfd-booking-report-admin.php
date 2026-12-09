@@ -68,6 +68,7 @@ final class TZFD_Booking_Report_Admin {
 		$window = TZFD_Booking_Reports::utc_window( $from, $to );
 		if ( null === $window ) { $out['error'] = 'invalid_date_range'; return $out; }
 		$limit = TZFD_Booking_Reports::MAX_ENQUIRY_ROWS;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- The plugin's own enquiries table; values are bound with prepare(). Caching would show stale counts on a live report.
 		$rows  = $wpdb->get_results( $wpdb->prepare(
 			'SELECT source, received_utc FROM %i WHERE company_id = %d AND received_utc >= %s AND received_utc < %s ORDER BY id DESC LIMIT %d',
 			$wpdb->prefix . TZFD_Tables::ENQUIRIES, $company_id, $window['start'], $window['end'], $limit + 1

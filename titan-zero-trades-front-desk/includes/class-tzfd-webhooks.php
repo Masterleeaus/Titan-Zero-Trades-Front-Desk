@@ -186,12 +186,15 @@ class TZFD_Webhooks {
         if ( 'https' !== strtolower( $parts['scheme'] ) ) { return null; }
         if ( isset( $parts['user'] ) || isset( $parts['pass'] ) || isset( $parts['fragment'] ) ) { return null; }
 
-        $validated_url = wp_http_validate_url( $url );
-        if ( ! is_string( $validated_url ) || '' === $validated_url ) { return null; }
-        $validated_parts = $parse( $validated_url );
-        if ( ! is_array( $validated_parts ) || empty( $validated_parts['scheme'] ) || 'https' !== strtolower( $validated_parts['scheme'] ) ) { return null; }
+        // An IP-literal host is checked here, with no DNS lookup. A hostname is NOT resolved here: resolving it on the
+        // booking path would drop the event whenever DNS is down, which is the outage this queue exists to survive.
+        // Hostnames are checked by wp_safe_remote_post() at send time (it rejects private and reserved addresses), and a
+        // send-time failure is retried.
+        if ( false !== filter_var( trim( $parts['host'], '[]' ), FILTER_VALIDATE_IP ) ) {
+            if ( ! is_string( wp_http_validate_url( $url ) ) ) { return null; }
+        }
 
-        return array( 'url' => $validated_url, 'secret' => $settings['secret'] );
+        return array( 'url' => $url, 'secret' => $settings['secret'] );
     }
 
     private static function event_id( $body ) {

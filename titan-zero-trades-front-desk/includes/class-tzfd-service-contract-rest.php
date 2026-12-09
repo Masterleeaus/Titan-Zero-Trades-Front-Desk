@@ -155,6 +155,7 @@ final class TZFD_Service_Contract_REST {
 		}
 		global $wpdb;
 		$wpdb->last_error = '';
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- single prepared, company-scoped row lookup on plugin tables; not cached so an edited booking is never served stale.
 		$row = $wpdb->get_row( $wpdb->prepare(
 			'SELECT m.id, m.formid, m.posted_data FROM %i m INNER JOIN %i f ON f.id = m.formid AND f.company_id = %d WHERE m.company_id = %d AND m.id = %d LIMIT 1',
 			$wpdb->prefix . TZFD_Tables::BOOKINGS,

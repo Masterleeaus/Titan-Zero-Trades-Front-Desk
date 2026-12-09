@@ -95,6 +95,10 @@ function tzfd_test_setup_checklist() {
 	$text = '';
 	foreach ( $links as $link ) { $text .= $link['label'] . ' ' . $link['hint'] . ' '; }
 	tzfd_assert( false === stripos( $text, 'register' ) && false === stripos( $text, 'sign up' ) && false === stripos( $text, 'buy' ), 'discovery copy never asks for registration or a purchase' );
+	// Issue #366 T4: the Pro link makes no price or product claim (default decision, 2026-12-09).
+	foreach ( array( 'no extra cost', 'separate', 'Pro plugin', 'free', 'price', 'included', 'licence', 'license', 'paid' ) as $claim ) {
+		tzfd_assert( false === stripos( $links['pro']['hint'] . ' ' . $links['pro']['label'], $claim ), 'Pro link copy has no price or product claim: ' . $claim );
+	}
 }
 
 // Run on its own (php tests/unit/<this file>): one PASS or FAIL line per assertion, exit 1 on failure (issue #192).

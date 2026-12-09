@@ -119,6 +119,10 @@ final class TZFD_Setup_Page {
 		}
 		echo '</ol>';
 
+		// AI-guided setup (issue #450): the setup wizard's review step holds the AI-guided suggestions. The wizard is a
+		// hidden admin page, so this screen is the link that reaches it. Opening it changes nothing by itself.
+		echo '<p><a class="button" href="' . esc_url( admin_url( 'admin.php?page=tzfd-setup&step=1' ) ) . '">' . esc_html__( 'Open the setup wizard', 'titan-zero-trades-front-desk' ) . '</a> <span class="description">' . esc_html__( 'The last step, Review and finish, shows the AI-guided setup suggestions. You confirm each one before anything is saved.', 'titan-zero-trades-front-desk' ) . '</span></p>';
+
 		echo '<h3>' . esc_html__( 'Mark the steps you have done yourself', 'titan-zero-trades-front-desk' ) . '</h3>';
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
 		wp_nonce_field( 'tzfd_setup_manual', '_wpnonce' );

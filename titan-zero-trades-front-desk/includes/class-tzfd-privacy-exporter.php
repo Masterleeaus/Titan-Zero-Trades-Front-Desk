@@ -349,6 +349,7 @@ class TZFD_Privacy_Exporter {
 		}
 		list( $sql, $values ) = call_user_func( $config['where'], $email_address, $identity );
 		$rows = $wpdb->get_results(
+			// phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- the WHERE fragment adds its own placeholders at run time; the count is checked where the fragment is built.
 			$wpdb->prepare(
 			// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- the WHERE fragment is built from fixed column clauses in the table config; every value is a placeholder.
 				'SELECT * FROM %i WHERE ' . $sql . ' ORDER BY id ASC LIMIT %d OFFSET %d',

@@ -288,7 +288,7 @@ final class TZFD_Admin_Menu {
 
     /** True when the request asks to add a calendar: the `a` flag from the list form (POST) or an old link (GET). */
     public static function is_calendar_add_request() {
-        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Routing check only; the list handler verifies the nonce before any change.
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended,WordPress.Security.NonceVerification.Missing -- Routing check only; the list handler verifies the nonce before any change.
         return isset( $_GET['a'] ) || isset( $_POST['a'] );
     }
 

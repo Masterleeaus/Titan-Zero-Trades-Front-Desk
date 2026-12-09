@@ -71,7 +71,7 @@ final class TZFD_AI_Services_Page {
     /** Records consent for the scopes the administrator ticked. Nothing is granted by default. */
     public static function handle_consent() {
         self::guard_connector_request();
-        $raw    = isset( $_POST['scopes'] ) && is_array( $_POST['scopes'] ) ? wp_unslash( $_POST['scopes'] ) : array(); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+        $raw    = isset( $_POST['scopes'] ) && is_array( $_POST['scopes'] ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['scopes'] ) ) : array(); // phpcs:ignore WordPress.Security.NonceVerification.Missing
         $scopes = self::normalise_scopes( $raw, self::allowed_scopes() );
         if ( array() === $scopes ) {
             self::redirect_notice( 'consent_none' );
@@ -164,7 +164,7 @@ final class TZFD_AI_Services_Page {
 
     public static function handle_retention() {
         self::guard_connector_request();
-        $raw  = isset( $_POST['retention_days'] ) ? wp_unslash( $_POST['retention_days'] ) : null; // phpcs:ignore WordPress.Security.NonceVerification.Missing
+        $raw  = isset( $_POST['retention_days'] ) ? sanitize_text_field( wp_unslash( $_POST['retention_days'] ) ) : null; // phpcs:ignore WordPress.Security.NonceVerification.Missing
         $days = self::normalise_retention( $raw );
         if ( false === $days || ! TZFD_AI_Connector::set_retention_days( $days ) ) {
             self::redirect_notice( 'retention_invalid' );
@@ -535,7 +535,7 @@ final class TZFD_AI_Services_Page {
 
     /** Reads one submitted text field. Anything that is not a string (for example an array) reads as empty. */
     private static function post_string( $key ) {
-        $raw = isset( $_POST[ $key ] ) ? wp_unslash( $_POST[ $key ] ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing
+        $raw = isset( $_POST[ $key ] ) ? sanitize_text_field( wp_unslash( $_POST[ $key ] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing
         return is_string( $raw ) ? trim( $raw ) : '';
     }
 

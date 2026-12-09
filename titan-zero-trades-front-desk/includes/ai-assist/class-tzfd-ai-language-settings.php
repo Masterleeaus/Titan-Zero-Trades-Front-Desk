@@ -43,7 +43,7 @@ final class TZFD_AI_Language_Settings {
             wp_die( esc_html__( 'You are not allowed to change reply languages.', 'titan-zero-trades-front-desk' ), 403 );
         }
         check_admin_referer( self::NONCE );
-        $raw    = isset( $_POST[ self::FIELD ] ) ? wp_unslash( $_POST[ self::FIELD ] ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified by check_admin_referer above.
+        $raw    = isset( $_POST[ self::FIELD ] ) ? sanitize_text_field( wp_unslash( $_POST[ self::FIELD ] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified by check_admin_referer above.
         $tags   = self::parse_input( $raw );
         if ( count( $tags ) > 0 && count( TZFD_AI_Multilingual::clean_locales( $tags ) ) === 0 ) {
             $status = 'invalid'; // Every tag was rejected: keep the stored list unchanged.

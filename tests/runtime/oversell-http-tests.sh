@@ -46,11 +46,12 @@ count() { # prints the occupied count for $1 (slot)
 PAGE="$(curl -s -L -o /dev/null -w '%{url_effective}' --max-time 30 "$PAGE" || true)"
 html="$(curl -s -L --max-time 30 -c "$JAR" -b "$JAR" "$PAGE" || true)"
 nonce="$(printf '%s' "$html" | grep -o '<input name="anonce"[^>]*>' | grep -o 'value="[^"]*"' | head -1 | cut -d'"' -f2)"
-seq="$(printf '%s' "$html" | grep -o 'name="tz_fd_pform_psequence" value="[^"]*"' | head -1 | sed 's/.*value="\([^"]*\)"/\1/')"
-# The security code image URL, as the page prints it. esc_url() writes "&" as "&#038;" (and some output as "&amp;"),
-# so both forms are turned back into "&". Without this, "ps" is not sent, the cookie is named rand_code, and the
+# Attribute order is not fixed: wp_kses sorts attributes (name, type, value), so read the value from the whole tag.
+seq="$(printf '%s' "$html" | grep -o '<input[^>]*name="tz_fd_pform_psequence"[^>]*>' | head -1 | grep -o 'value="[^"]*"' | head -1 | cut -d'"' -f2)"
+# The security code image URL, as the page prints it. esc_url() writes "&" as "&#038;" in some WordPress versions and
+# "&#38;" in others (WordPress 7.2 here), and some output uses "&amp;", so all forms are turned back into "&". Without this, "ps" is not sent, the cookie is named rand_code, and the
 # booking is refused as captchafailed.
-captcha_src="$(printf '%s' "$html" | grep -o 'src="[^"]*tz_fd_frontdesk_captcha=captcha[^"]*"' | head -1 | sed 's/^src="//; s/"$//; s/&#038;/\&/g; s/&amp;/\&/g')"
+captcha_src="$(printf '%s' "$html" | grep -o 'src="[^"]*tz_fd_frontdesk_captcha=captcha[^"]*"' | head -1 | sed 's/^src="//; s/"$//; s/&#0*38;/\&/g; s/&amp;/\&/g')"
 if [ -n "$nonce" ] && [ -n "$seq" ] && [ -n "$captcha_src" ]; then ok "A18 the public form renders with its nonce and security code" "sequence=$seq"; else
   # Diagnostics for the log: what the page returned, without any page content.
   diag="$(curl -s --max-time 30 -o /dev/null -w '%{http_code} %{redirect_url}' "$PAGE" || true)"

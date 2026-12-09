@@ -40,6 +40,7 @@ final class TZFD_Rate_Limit {
         // A bounded loop covers the one case where the row disappears between statements (a concurrent purge).
         for ( $attempt = 0; $attempt < 3; $attempt++ ) {
             // 1. No row yet: the first hit in a new window creates it. Exactly one concurrent caller inserts.
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- rate counter must not be cached; this one prepared statement is the atomic check.
             $created = $wpdb->query( $wpdb->prepare(
                 "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'no')",
                 $name,
@@ -53,6 +54,7 @@ final class TZFD_Rate_Limit {
             }
 
             // 2. Row exists in its window and below the limit: count this hit. The WHERE clause is the check.
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- rate counter must not be cached; this one prepared statement is the atomic check.
             $counted = $wpdb->query( $wpdb->prepare(
                 "UPDATE {$wpdb->options} SET option_value = CONCAT(SUBSTRING_INDEX(option_value, ':', 1), ':', CAST(SUBSTRING_INDEX(option_value, ':', -1) AS UNSIGNED) + 1) WHERE option_name = %s AND CAST(SUBSTRING_INDEX(option_value, ':', 1) AS UNSIGNED) > %d AND CAST(SUBSTRING_INDEX(option_value, ':', -1) AS UNSIGNED) < %d",
                 $name,
@@ -64,6 +66,7 @@ final class TZFD_Rate_Limit {
             if ( 1 === (int) $counted ) { return true; }
 
             // 3. Window expired: start a new one. Only the expired row matches, so one concurrent caller wins.
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- rate counter must not be cached; this one prepared statement is the atomic check.
             $reset = $wpdb->query( $wpdb->prepare(
                 "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND CAST(SUBSTRING_INDEX(option_value, ':', 1) AS UNSIGNED) <= %d",
                 ( $now + $window ) . ':1',
@@ -75,6 +78,7 @@ final class TZFD_Rate_Limit {
             if ( 1 === (int) $reset ) { return true; }
 
             // 4. Nothing matched. If the row still exists, the window is full: deny. If it vanished, try again.
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- rate counter must not be cached; this one prepared statement is the atomic check.
             $exists = $wpdb->get_var( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name = %s", $name ) );
             if ( null !== $exists ) { return false; }
         }
@@ -92,6 +96,7 @@ final class TZFD_Rate_Limit {
         global $wpdb;
         if ( ! isset( $wpdb ) || ! is_object( $wpdb ) ) { return false; }
         $name = self::option_name( $key );
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- rate counter must not be cached; this one prepared statement is the atomic check.
         $gone = $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s", $name ) );
         self::flush( $name );
         return false !== $gone;
@@ -103,6 +108,7 @@ final class TZFD_Rate_Limit {
         if ( ! isset( $wpdb ) || ! is_object( $wpdb ) ) { return 0; }
         $now  = null === $now ? time() : (int) $now;
         $like = $wpdb->esc_like( self::OPTION_PREFIX ) . '%';
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- rate counter must not be cached; this one prepared statement is the atomic check.
         $n    = $wpdb->query( $wpdb->prepare(
             "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s AND CAST(SUBSTRING_INDEX(option_value, ':', 1) AS UNSIGNED) <= %d",
             $like,

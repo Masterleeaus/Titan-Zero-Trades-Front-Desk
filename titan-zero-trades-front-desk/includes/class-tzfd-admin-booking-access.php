@@ -73,10 +73,12 @@ final class TZFD_Admin_Booking_Access {
         return true;
     }
 
+    /**
+     * A record is open only to the page capability. A delegated list (tz_fd_user_access) on the record's calendar
+     * does not open it on its own (issue #189). The caller has already matched the record to the requested calendar.
+     */
     private static function calendar_permission( $row, $user_id, $administrator ) {
-        if ( $administrator ) { return true; }
-        $access = isset( $row->tz_fd_user_access ) ? TZFD_Access_List::decode( $row->tz_fd_user_access ) : array();
-        return in_array( $user_id, $access, true );
+        return (bool) $administrator;
     }
 
     /** Reject PHP's permissive coercion of partial strings, booleans and arrays. */

@@ -41,7 +41,7 @@ final class TZFD_AI_Language_Settings {
 
     public static function handle_save() {
         if ( ! current_user_can( TZFD_AI_Multilingual::SAVE_CAPABILITY ) ) {
-            wp_die( esc_html__( 'You are not allowed to change reply languages.', 'titan-zero-trades-front-desk' ), 403 );
+            wp_die( esc_html__( 'You are not allowed to change reply languages.', 'titan-zero-trades-front-desk' ), '', array( 'response' => 403 ) );
         }
         check_admin_referer( self::NONCE );
         $raw    = isset( $_POST[ self::FIELD ] ) ? sanitize_text_field( wp_unslash( $_POST[ self::FIELD ] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified by check_admin_referer above.
@@ -60,7 +60,7 @@ final class TZFD_AI_Language_Settings {
 
     public static function render_page() {
         if ( ! current_user_can( TZFD_AI_Multilingual::SAVE_CAPABILITY ) ) {
-            wp_die( esc_html__( 'You are not allowed to view this page.', 'titan-zero-trades-front-desk' ), 403 );
+            wp_die( esc_html__( 'You are not allowed to view this page.', 'titan-zero-trades-front-desk' ), '', array( 'response' => 403 ) );
         }
         $status = isset( $_GET['tzfd_langs'] ) ? sanitize_key( wp_unslash( $_GET['tzfd_langs'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display of a status flag only.
         $locales = TZFD_AI_Multilingual::configured_locales();

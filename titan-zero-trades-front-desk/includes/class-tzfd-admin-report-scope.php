@@ -18,15 +18,9 @@ final class TZFD_Admin_Report_Scope {
         }
         // All-company calendar views require the administrative capability.
         if ( 0 === $calendar ) { return current_user_can( 'tz_fd_access' ); }
-        global $wpdb;
-        // $calendar (> 0) and $company (>= 1) are validated integers above, so prepare() cannot fail here.
-        $access = $wpdb->get_var( $wpdb->prepare(
-            'SELECT tz_fd_user_access FROM %i WHERE id=%d AND company_id=%d',
-            $wpdb->prefix . TZFD_Tables::FORMS, $calendar, $company
-        ) );
-        if ( ! empty( $wpdb->last_error ) ) { return false; }
-        $users = class_exists( 'TZFD_Access_List' ) ? TZFD_Access_List::decode( $access ?: '' ) : array();
-        return current_user_can( 'tz_fd_access' ) || in_array( get_current_user_id(), $users, true );
+        // A calendar's delegated list (tz_fd_user_access) names users for that one calendar. It never opens the
+        // calendar on its own: the page capability is required as well (issue #189). Holders keep company-wide access.
+        return current_user_can( 'tz_fd_access' );
     }
 
     public static function enforce( $calendar = 0 ) {

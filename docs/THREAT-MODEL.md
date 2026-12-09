@@ -29,7 +29,10 @@ Recorded 2026-11-23 on branch `b14/issue-334-session-switch`. This is an enginee
 - Cross-tenant access. Control: company id is checked on every read and on every queued customer event. Tests: P2 (other-company session), and the tenant checks in `security-runtime-tests.php`.
 - Brute force on sign-in. Control: a per-address window and a per-email throttle (`class-tzfd-client-portal.php`). Not re-tested in this round.
 - Forged signed requests (missed-call, SMS). Control: signed-request check, with replay refused. Tests: `runtime-tests.php` and `http-auth-tests.sh`, including the concurrent replay test.
+- Replayed signed webhook (Twilio, telephony, messaging, missed-call). Control: one atomic claim per signature before any write. A replay is answered 200 with `replayed: true` and writes nothing. A failed write releases the claim so the provider's retry is processed. Tests: `tests/security/replay-claim-tests.php`, `twilio-status-replay-concurrency-test.sh`, `http-auth-tests.sh`.
 - Unauthenticated admin actions and REST routes. Control: capability and nonce checks in every admin-post handler, and a `permission_callback` on every REST route. Tests: `http-auth-tests.sh` (anonymous, invalid nonce, subscriber refusals).
+- Delegated calendar access widening a user's rights. Control: a calendar's delegated list never opens a screen or record on its own; `tz_fd_access` is required. Tests: `tests/security/delegated-calendar-tests.php`, `delegated-calendar-capability-test.sh`.
+- Refusal reported as a server error. Control: every refused capability check sends 403 through `wp_die( ..., array( 'response' => 403 ) )`. Tests: `tests/security/refusal-status-tests.php`, `http-auth-tests.sh` (FAQ screens and handlers).
 - Overselling a slot. Control: a per-calendar capacity lock and a re-check before the write. Tests: the lock primitives A4 to A17 pass. The full public-form run (A18) is still open.
 - Data exposure on uninstall. Control: data is kept unless the owner opts in. Tests: F1 to F3 pass. F4 (opt-in wipe) runs in its own process through `uninstall-wipe-check.php`.
 - Downgrade or upgrade breaking bookings. Control: the upgrade and downgrade script. Tests: see section 5.
@@ -64,7 +67,29 @@ Each line is a run of the runtime suite on the shared site under `flock /home/cl
 - 2026-11-23: The cancel test expects HTTP 404 on a replayed confirmation, not 409. Reason: the link is bound to the booking version, and the cancel changes that version, so the link no longer resolves.
 - 2026-11-23: A cancellation by the customer does not send a customer e-mail in the test configuration (no e-mail is captured). Recorded as an observation for the owner, not changed.
 
-## 8. For the owner to review
+## 8. Authorisation review of REST, AJAX, callbacks and admin-post (A20, 2026-12-09)
+
+Issue #389. Full findings with file and line are in `docs/evidence/A20.md`. This section lists the surfaces reviewed and the state after the fixes in this round.
+
+Surfaces reviewed:
+
+- Admin-post: 49 hook lines in the plugin. Six are public (`admin_post_nopriv_`): human handoff, enquiry, customer cancel, customer reschedule, client portal request and client portal sign-out. In the handlers read in full this round, the staff ones check the capability first, then the nonce, and the public ones check a nonce, a honeypot or a signed token before any write. The remaining handlers were checked by search only (see the evidence file, section 1).
+- AJAX: no `wp_ajax_` action is registered. Nothing is exposed through admin-ajax.
+- REST: 14 routes, each with a `permission_callback`. No route uses `__return_true`. Staff routes need `tz_fd_access` (or `manage_options` for knowledge changes). Signed routes (Twilio status, Twilio call status, telephony call events, messaging replies, missed-call, service contract) verify an HMAC before the callback runs. The cancel-assistant route is public: it checks the guard only, then the booking token in its handler. The guided-booking route is public and checks a `wp_rest` nonce.
+- Callbacks: Twilio and telephony replays are claimed once, atomically (see section 3, replay line, and issue #188 in the evidence file).
+- Per-calendar access: the delegated list no longer opens any screen or record on its own. The page capability `tz_fd_access` is required (issue #189).
+- Refusals: a refused capability check answers 403 (issue #187).
+
+Controls checked and found in place: nonce on every admin POST form; `$wpdb->prepare()` or `%i` placeholders on the queries read (the one query built in a variable is prepared first); constant-time signature comparison (`hash_equals`); upload of pack and CSV files checked with `is_uploaded_file()`, size and extension, then parsed as data and never stored or served.
+
+Known gaps, not changed in this round (see the evidence file for the reasons):
+
+- Upload check is by file extension, not by MIME sniffing. The content is parsed as data only.
+- No rate limit on the public guided-booking step and the public cancel-assistant route. Neither makes a remote call.
+- Outgoing webhook keeps its version 1 signature, which does not cover the timestamp. Receivers must check the version 2 header.
+- The password add-on treats an empty password as no password (by design, documented in code).
+
+## 9. For the owner to review
 
 - Confirm that no e-mail should go to the customer on a self-cancel, or name the template to send.
 - Confirm the 14-day cancellation link lifetime and the 2-hour portal session.

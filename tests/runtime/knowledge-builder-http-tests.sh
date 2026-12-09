@@ -134,7 +134,9 @@ fi
 if login rtedit "$EDIT_PASS" "$JAR_ED"; then
   curl -s -o "$WORK/ed-review.html" -w '%{http_code}' -b "$JAR_ED" "$REVIEW" > "$WORK/ed-code.txt"
   CODE="$(cat "$WORK/ed-code.txt")"
-  NONCE="$(grep -o 'name="_wpnonce" value="[^"]*"' "$WORK/ed-review.html" | head -1 | sed 's/.*value="//;s/"$//')"
+  # The page also carries admin-notice dismiss forms with their own _wpnonce. Take the nonce from the
+  # FAQ decide form, which is the one whose hidden action is tzfd_ai_faq_decide.
+  NONCE="$(perl -0777 -ne 'print $1 if /name="action" value="tzfd_ai_faq_decide".*?name="_wpnonce" value="([^"]*)"/s' "$WORK/ed-review.html" | head -1)"
   if [ "$CODE" = "200" ] && grep -q 'Do you repair boilers' "$WORK/ed-review.html" && grep -q 'Hosted FAQ batches' "$WORK/ed-review.html" && grep -q 'not priced' "$WORK/ed-review.html"; then
     report PASS "editor sees the proposal, usage and unpriced cost line" "HTTP 200"
   else
@@ -170,7 +172,7 @@ if login rtedit "$EDIT_PASS" "$JAR_ED"; then
   # 2b. A figure no approved fact contains is refused and the proposal stays unpublished.
   ev 'TZFD_Ai_Faq_Suggestions::run_weekly('"$CID"', time() + 14*DAY_IN_SECONDS, array(array("label" => "boiler repair", "count" => 3)), TZFD_Ai_Faq_Suggestions::approved_for('"$CID"')); echo "ok";' >/dev/null
   PID2="$(ev 'echo TZFD_Ai_Faq_Suggestions::pending('"$CID"')[0]["id"] ?? "";')"
-  CODE="$(curl -s -o "$WORK/bad.hdr" -D "$WORK/bad.hdr" -w '%{http_code}' -b "$JAR_ED" -H "Referer: $REVIEW" -X POST \
+  CODE="$(curl -s -o /dev/null -D "$WORK/bad.hdr" -w '%{http_code}' -b "$JAR_ED" -H "Referer: $REVIEW" -X POST \
     --data-urlencode "action=tzfd_ai_faq_decide" --data-urlencode "_wpnonce=$NONCE" \
     --data-urlencode "proposal_id=$PID2" --data-urlencode "decision=approve" \
     --data-urlencode "question=Do you repair boilers on Sundays?" --data-urlencode "answer=Yes, call-out fee \$999." "$DECIDE")"

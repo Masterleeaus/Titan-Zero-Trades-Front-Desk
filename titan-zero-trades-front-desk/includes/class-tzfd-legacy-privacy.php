@@ -26,13 +26,13 @@ final class TZFD_Legacy_Privacy {
     public static function chat_exists() {
         global $wpdb;
         $table = self::chat_table();
-        return $table === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) );
+        return $table === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Schema check on a legacy table; must read the live table list, a cached answer could be stale.
     }
 
     public static function chat_columns() {
         global $wpdb;
         if ( ! self::chat_exists() ) { return array(); }
-        $cols = $wpdb->get_col( $wpdb->prepare( 'SHOW COLUMNS FROM %i', self::chat_table() ) );
+        $cols = $wpdb->get_col( $wpdb->prepare( 'SHOW COLUMNS FROM %i', self::chat_table() ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Schema check on a legacy table; must read the live column list, a cached answer could be stale.
         $cols = is_array( $cols ) ? array_map( 'strval', $cols ) : array();
         return array_values( array_filter( $cols, function ( $c ) { return 1 === preg_match( '/^[A-Za-z0-9_]{1,64}$/', $c ); } ) );
     }
@@ -57,11 +57,11 @@ final class TZFD_Legacy_Privacy {
         global $wpdb;
         $table = self::chat_table();
         $rows  = in_array( 'id', self::chat_columns(), true )
-            ? $wpdb->get_results( $wpdb->prepare(
+            ? $wpdb->get_results( $wpdb->prepare( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Privacy export reads one person's live rows; caching would show stale or already-erased chats.
                 'SELECT * FROM %i WHERE LOWER(%i) = %s ORDER BY %i LIMIT %d OFFSET %d',
                 $table, 'user_email', $email, 'id', $limit, $offset
             ), ARRAY_A )
-            : $wpdb->get_results( $wpdb->prepare(
+            : $wpdb->get_results( $wpdb->prepare( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Privacy export reads one person's live rows; caching would show stale or already-erased chats.
                 'SELECT * FROM %i WHERE LOWER(%i) = %s LIMIT %d OFFSET %d',
                 $table, 'user_email', $email, $limit, $offset
             ), ARRAY_A );
@@ -103,7 +103,7 @@ final class TZFD_Legacy_Privacy {
         $email = is_string( $email_address ) ? strtolower( trim( $email_address ) ) : '';
         if ( ! self::email_ready( $email ) ) { return $response; }
         $wpdb->last_error = '';
-        $deleted = $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE LOWER(%i) = %s', self::chat_table(), 'user_email', $email ) );
+        $deleted = $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE LOWER(%i) = %s', self::chat_table(), 'user_email', $email ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Privacy erase deletes one person's rows from the live table; a write cannot be cached and nothing is cached here.
         if ( false === $deleted || ! empty( $wpdb->last_error ) ) {
             $response['items_retained'] = true;
             $response['messages'][]     = __( 'Booking assistant chats from an earlier version could not be erased. Please retry.', 'titan-zero-trades-front-desk' );

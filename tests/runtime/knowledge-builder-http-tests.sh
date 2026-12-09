@@ -117,7 +117,7 @@ if login rtsub "$TZFD_RT_SUB_PASS" "$JAR_SUB"; then
   else
     report FAIL "subscriber is refused the FAQ review screen" "HTTP $CODE"
   fi
-  CODE="$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR_SUB" -X POST --data-urlencode "action=tzfd_ai_faq_decide" \
+  CODE="$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR_SUB" -H "Referer: $REVIEW" -X POST --data-urlencode "action=tzfd_ai_faq_decide" \
     --data-urlencode "proposal_id=$PID" --data-urlencode "decision=approve" --data-urlencode "question=Do you repair boilers?" \
     --data-urlencode "answer=Yes, boiler repair is offered. Call-out fee \$80." "$DECIDE")"
   STILL="$(ev 'echo count(TZFD_Ai_Faq_Suggestions::pending('"$CID"'));')"
@@ -145,7 +145,7 @@ if login rtedit "$EDIT_PASS" "$JAR_ED"; then
   # 2a. Edit with script and image markup, then approve. The stored and published text must be plain.
   Q_EVIL='Do you repair boilers?<img src=x onerror=alert(1)>'
   A_EVIL='<script>alert(2)</script>Yes, boiler repair is offered. Call-out fee $80.'
-  CODE="$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR_ED" -X POST \
+  CODE="$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR_ED" -H "Referer: $REVIEW" -X POST \
     --data-urlencode "action=tzfd_ai_faq_decide" --data-urlencode "_wpnonce=$NONCE" \
     --data-urlencode "proposal_id=$PID" --data-urlencode "decision=approve" \
     --data-urlencode "question=$Q_EVIL" --data-urlencode "answer=$A_EVIL" "$DECIDE")"
@@ -170,7 +170,7 @@ if login rtedit "$EDIT_PASS" "$JAR_ED"; then
   # 2b. A figure no approved fact contains is refused and the proposal stays unpublished.
   ev 'TZFD_Ai_Faq_Suggestions::run_weekly('"$CID"', time() + 14*DAY_IN_SECONDS, array(array("label" => "boiler repair", "count" => 3)), TZFD_Ai_Faq_Suggestions::approved_for('"$CID"')); echo "ok";' >/dev/null
   PID2="$(ev 'echo TZFD_Ai_Faq_Suggestions::pending('"$CID"')[0]["id"] ?? "";')"
-  CODE="$(curl -s -o "$WORK/bad.hdr" -D "$WORK/bad.hdr" -w '%{http_code}' -b "$JAR_ED" -X POST \
+  CODE="$(curl -s -o "$WORK/bad.hdr" -D "$WORK/bad.hdr" -w '%{http_code}' -b "$JAR_ED" -H "Referer: $REVIEW" -X POST \
     --data-urlencode "action=tzfd_ai_faq_decide" --data-urlencode "_wpnonce=$NONCE" \
     --data-urlencode "proposal_id=$PID2" --data-urlencode "decision=approve" \
     --data-urlencode "question=Do you repair boilers on Sundays?" --data-urlencode "answer=Yes, call-out fee \$999." "$DECIDE")"
@@ -183,7 +183,7 @@ if login rtedit "$EDIT_PASS" "$JAR_ED"; then
   fi
 
   # 2c. Bad nonce is refused before anything changes.
-  CODE="$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR_ED" -X POST --data-urlencode "action=tzfd_ai_faq_decide" \
+  CODE="$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR_ED" -H "Referer: $REVIEW" -X POST --data-urlencode "action=tzfd_ai_faq_decide" \
     --data-urlencode "_wpnonce=0000000000" --data-urlencode "proposal_id=$PID2" --data-urlencode "decision=reject" "$DECIDE")"
   if [ "$CODE" = "403" ]; then report PASS "a bad nonce is refused" "HTTP 403"; else report FAIL "a bad nonce is refused" "HTTP $CODE"; fi
 else

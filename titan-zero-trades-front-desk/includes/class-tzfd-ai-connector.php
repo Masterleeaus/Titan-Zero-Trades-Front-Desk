@@ -356,7 +356,11 @@ final class TZFD_AI_Connector {
     /**
      * Pairs the site with the hosted service. Endpoint must be https. Returns false on invalid input.
      */
-    public static function configure( $endpoint, $site_id, $secret ) {
+    /**
+     * The checks configure() applies, without writing anything. Pairing calls this before it stores the signed
+     * pairing, so a refusal here can never leave the old connection half-replaced.
+     */
+    public static function accepts( $endpoint, $site_id, $secret ) {
         if ( ! is_string( $endpoint ) || ! is_string( $site_id ) || ! is_string( $secret ) ) { return false; }
         // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url -- pure-PHP suite runs without WordPress; the scheme/host check below is the same either way.
         $parts = parse_url( $endpoint );
@@ -364,7 +368,11 @@ final class TZFD_AI_Connector {
             return false;
         }
         if ( 1 !== preg_match( '/^[A-Za-z0-9_.-]{1,64}$/D', $site_id ) ) { return false; }
-        if ( strlen( $secret ) < self::MIN_SECRET ) { return false; }
+        return strlen( $secret ) >= self::MIN_SECRET;
+    }
+
+    public static function configure( $endpoint, $site_id, $secret ) {
+        if ( ! self::accepts( $endpoint, $site_id, $secret ) ) { return false; }
         $opt = self::raw_option();
         $opt['endpoint'] = $endpoint;
         $opt['site_id']  = $site_id;

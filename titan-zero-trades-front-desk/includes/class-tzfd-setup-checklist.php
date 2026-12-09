@@ -24,13 +24,14 @@ final class TZFD_Setup_Checklist {
 	/**
 	 * Discovery links to optional services. Off by default, and shown only after the administrator opts in AND the
 	 * plugin is in use (see discovery_visible()). Each link opens an admin screen; none asks for registration.
-	 * There is no separate Pro plugin, so the "pro" link points to local features that are included in this plugin.
+	 * The "pro" link points to a local screen of this plugin. Its copy makes no price or product claim (issue #366, T4,
+	 * default decision recorded 2026-12-09: neutral wording until the owner confirms any claim).
 	 *
 	 * @return array key => label, hint, page (admin.php?page= slug).
 	 */
 	public static function discovery_links() {
 		return array(
-			'pro'       => array( 'label' => __( 'Local reports and staff access', 'titan-zero-trades-front-desk' ), 'hint' => __( 'Included in this plugin at no extra cost. There is no separate Pro plugin.', 'titan-zero-trades-front-desk' ), 'page' => 'tzfd-booking-report' ),
+			'pro'       => array( 'label' => __( 'Local reports and staff access', 'titan-zero-trades-front-desk' ), 'hint' => __( 'A screen in this plugin, on this site. No registration is needed.', 'titan-zero-trades-front-desk' ), 'page' => 'tzfd-booking-report' ),
 			'ai'        => array( 'label' => __( 'Titan Zero AI Assistant (optional, hosted, paid)', 'titan-zero-trades-front-desk' ), 'hint' => __( 'Off until you connect it and record consent. Booking works without it.', 'titan-zero-trades-front-desk' ), 'page' => 'tzfd-ai-services' ),
 			'agent'     => array( 'label' => __( 'Titan Zero AI Agent Team (optional, hosted, paid)', 'titan-zero-trades-front-desk' ), 'hint' => __( 'Acts only through the tools you grant. Review its receipts before you grant more.', 'titan-zero-trades-front-desk' ), 'page' => 'tzfd-agent-receipts' ),
 		);

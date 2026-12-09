@@ -95,5 +95,10 @@ gs_ok( 'wizard: ticked ids use the ai_pick field', false !== strpos( $addon, 'na
 gs_ok( 'wizard: writes go through the planner', false !== strpos( $addon, 'TZFD_Ai_Setup_Check::plan_apply(' ) );
 gs_ok( 'wizard: FAQs are saved unapproved', false !== strpos( $addon, "'approved' => false" ) );
 
+// Reachability (issue #450): the Get started screen links to the wizard, whose review step has the AI-guided suggestions.
+$setup_page = file_get_contents( __DIR__ . '/../../titan-zero-trades-front-desk/includes/class-tzfd-setup-page.php' );
+gs_ok( 'reachable: Get started screen links to the setup wizard', false !== strpos( $setup_page, "admin.php?page=tzfd-setup&step=1" ) );
+gs_ok( 'reachable: the wizard still has the AI-guided review step', false !== strpos( $addon, 'self::render_ai_setup_review( $draft );' ) );
+
 echo 'AI guided setup tests: passed ' . $GLOBALS['tzfd_pass'] . ', failed ' . $GLOBALS['tzfd_fail'] . "\n";
 exit( $GLOBALS['tzfd_fail'] > 0 ? 1 : 0 );

@@ -134,13 +134,7 @@ if ( ! function_exists( 'tzfd_translate_legacy_value' ) ) {
     }
 }
 
-/**
- * Loads translations from the plugin's languages folder on init.
- */
-function tzfd_load_textdomain() {
-    load_plugin_textdomain( 'titan-zero-trades-front-desk', false, dirname( plugin_basename( __FILE__ ) ) . '/languages' );
-}
-add_action( 'init', 'tzfd_load_textdomain' );
+// No load_plugin_textdomain() call: WordPress.org loads translations automatically for plugins hosted there (WordPress 4.6+).
 
 //define("TZFD_DYNAMIC_LOADING", true);
 

@@ -59,7 +59,7 @@ final class TZFD_Signed_Request {
         $now  = null === $now ? time() : (int) $now;
         $name = self::claim_key( $signature );
 
-        $inserted = $wpdb->query( $wpdb->prepare(
+        $inserted = $wpdb->query( $wpdb->prepare( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Atomic claim: INSERT IGNORE on the UNIQUE wp_options.option_name key; the Options API has no insert-if-absent.
             "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'no')",
             $name,
             (string) $now
@@ -72,7 +72,7 @@ final class TZFD_Signed_Request {
         }
 
         // Row already exists. Take it over only when its claim has expired.
-        $taken = $wpdb->query( $wpdb->prepare(
+        $taken = $wpdb->query( $wpdb->prepare( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Conditional takeover of an expired claim in one atomic UPDATE; the Options API cannot express the condition.
             "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value REGEXP '^[0-9]+$' AND CAST(option_value AS UNSIGNED) <= %d",
             (string) $now,
             $name,
@@ -90,7 +90,7 @@ final class TZFD_Signed_Request {
         global $wpdb;
         if ( ! isset( $wpdb ) || ! is_object( $wpdb ) ) return false;
         $name = self::claim_key( $signature );
-        $deleted = $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s", $name ) );
+        $deleted = $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s", $name ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Removes one claim by its UNIQUE option name; must reach the database so a retry sees it gone.
         wp_cache_delete( $name, 'options' );
         return 1 === (int) $deleted;
     }
@@ -104,7 +104,7 @@ final class TZFD_Signed_Request {
         if ( ! isset( $wpdb ) || ! is_object( $wpdb ) ) return 0;
         if ( 1 !== ( function_exists( 'wp_rand' ) ? wp_rand( 1, 20 ) : random_int( 1, 20 ) ) ) return 0;
         $now = null === $now ? time() : (int) $now;
-        $deleted = $wpdb->query( $wpdb->prepare(
+        $deleted = $wpdb->query( $wpdb->prepare( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Bulk expiry of claim rows by prefix and age; a cache would not reflect deletes made by other requests.
             "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s AND CAST(option_value AS UNSIGNED) <= %d",
             $wpdb->esc_like( self::CLAIM_PREFIX ) . '%',
             $now - self::REPLAY_TTL

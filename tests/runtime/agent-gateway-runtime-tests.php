@@ -29,6 +29,7 @@ if ( ! is_readable( $tzfd_inc . 'class-tzfd-agent-gateway.php' ) ) {
 }
 require_once $tzfd_inc . 'class-tzfd-agent-gateway.php';
 require_once $tzfd_inc . 'class-tzfd-agent-gateway-admin.php';
+require_once $tzfd_inc . 'class-tzfd-agent-executor.php';
 
 wp_set_current_user( 1 );
 global $wpdb;
@@ -124,8 +125,11 @@ $ag_r = TZFD_Agent_Gateway::handle( $ag_store, $ag_secret, $ag_env( array( 'tool
 tzfd_ag_ok( 'agent-gateway: dry run records and does not execute', 'dry_run' === $ag_r['outcome'] && $ag_before === count( $ag_calls ) );
 
 // 8. No executor registered: allowed calls are recorded as failed, never as executed.
+// The plugin registers its executor on load, so clear the filter for this one check and restore it after.
 TZFD_Agent_Gateway::save_grant( $ag_store, array_merge( $ag_grant, array( 'max_per_hour' => array() ) ) );
+remove_all_filters( TZFD_Agent_Gateway::EXECUTE_FILTER );
 $ag_r = TZFD_Agent_Gateway::handle( $ag_store, $ag_secret, $ag_env( array( 'args' => array( 'question' => 'Are you insured?' ) ) ), $ag_now );
+TZFD_Agent_Executor::register();
 tzfd_ag_ok( 'agent-gateway: allowed call without an executor is failed, not executed', 'failed' === $ag_r['outcome'] && 'no_executor' === $ag_r['reason'] );
 
 // 9. Receipt chain tamper in the database is caught by the viewer.
@@ -143,6 +147,27 @@ try {
 	$ag_refused = true;
 }
 tzfd_ag_ok( 'agent-gateway: store refuses to write an existing sequence number', $ag_refused );
+
+// 9b. Approval queue (issue #411). The plugin's own executor is registered. Runtime companies are not numeric,
+// so the executor refuses an approved call as plan_downgraded: nothing runs and the refusal is recorded.
+tzfd_ag_ok( 'agent-gateway: plugin executor is registered on the execute filter', false !== has_filter( TZFD_Agent_Gateway::EXECUTE_FILTER, array( 'TZFD_Agent_Executor', 'run' ) ) );
+TZFD_Agent_Gateway::save_grant( $ag_store, array_merge( $ag_grant, array( 'max_per_hour' => array() ) ) );
+$ag_book_args = array( 'service_id' => 'svc-1', 'location_id' => 'loc-a', 'date' => '2026-06-01', 'time' => '09:00', 'customer_id' => 'cust-1' );
+$ag_r = TZFD_Agent_Gateway::handle( $ag_store, $ag_secret, $ag_env( array( 'tool' => 'book', 'args' => $ag_book_args ) ), $ag_now );
+tzfd_ag_ok( 'agent-gateway: booking waits in the approval queue', 'needs_approval' === $ag_r['outcome'] && is_string( $ag_r['approval_id'] ) );
+$ag_pending = TZFD_Agent_Gateway::pending_approvals( $ag_store, 'rt-co-1', $ag_now );
+tzfd_ag_ok( 'agent-gateway: queued booking is listed as pending', in_array( $ag_r['approval_id'], array_column( $ag_pending, 'approval_id' ), true ) );
+$ag_rej = TZFD_Agent_Gateway::resolve_approval( $ag_store, $ag_secret, 'rt-co-1', $ag_r['approval_id'], 'reject', $ag_now, 1 );
+tzfd_ag_ok( 'agent-gateway: rejected booking is recorded as denied', 'denied' === $ag_rej['outcome'] && 'rejected_by_human' === $ag_rej['reason'] );
+$ag_again = TZFD_Agent_Gateway::resolve_approval( $ag_store, $ag_secret, 'rt-co-1', $ag_r['approval_id'], 'approve', $ag_now, 1 );
+tzfd_ag_ok( 'agent-gateway: rejected booking cannot be approved afterwards', 'not_pending' === $ag_again['reason'] );
+$ag_r = TZFD_Agent_Gateway::handle( $ag_store, $ag_secret, $ag_env( array( 'tool' => 'book', 'args' => $ag_book_args ) ), $ag_now );
+$ag_ok = TZFD_Agent_Gateway::resolve_approval( $ag_store, $ag_secret, 'rt-co-1', $ag_r['approval_id'], 'approve', $ag_now, 1 );
+tzfd_ag_ok( 'agent-gateway: approved booking reaches the plugin executor and is recorded as failed', 'failed' === $ag_ok['outcome'] && 'plan_downgraded' === $ag_ok['reason'] );
+$ag_last = end( $ag_store->receipts_for_company( 'rt-co-1' ) );
+tzfd_ag_ok( 'agent-gateway: approval adds one receipt recording the outcome', 'failed' === $ag_last['outcome'] && 'plan_downgraded' === $ag_last['reason'] && $ag_last['sequence'] === count( $ag_store->receipts_for_company( 'rt-co-1' ) ) );
+tzfd_ag_ok( 'agent-gateway: approval queue option is written per company', is_array( get_option( 'tzfd_agent_approvals_rt-co-1', null ) ) );
+tzfd_ag_ok( 'agent-gateway: approve handler is registered for admins', false !== has_action( 'admin_post_tzfd_agent_approval', array( 'TZFD_Agent_Gateway_Admin', 'handle_approval' ) ) );
 
 // 10. Admin: only a manager can see or change the screen. The subscriber from provisioning gets nothing.
 tzfd_ag_ok( 'agent-gateway: admin menu registered', false !== has_action( 'admin_menu', array( 'TZFD_Agent_Gateway_Admin', 'menu' ) ) );
@@ -168,6 +193,7 @@ foreach ( array( 'rt-co-1', 'rt-co-2' ) as $ag_co ) {
 	delete_option( 'tzfd_agent_receipts_' . $ag_co );
 }
 delete_option( 'tzfd_agent_nonces' );
+delete_option( 'tzfd_agent_approvals_rt-co-1' );
 
 echo 'Summary (agent-gateway-runtime): ' . (int) $GLOBALS['tzfd_ag']['PASS'] . ' passed, ' . (int) $GLOBALS['tzfd_ag']['FAIL'] . " failed\n";
 exit( (int) $GLOBALS['tzfd_ag']['FAIL'] > 0 ? 1 : 0 );

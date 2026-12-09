@@ -86,6 +86,8 @@ TZFD_Legacy_Privacy::register();
 require_once dirname( __FILE__ ) . '/includes/class-tzfd-agent-gateway.php';
 require_once dirname( __FILE__ ) . '/includes/class-tzfd-agent-gateway-admin.php';
 TZFD_Agent_Gateway_Admin::register();
+require_once dirname( __FILE__ ) . '/includes/class-tzfd-agent-executor.php';
+TZFD_Agent_Executor::register();
 require_once dirname( __FILE__ ) . '/includes/class-tzfd-booking-report-admin.php';
 TZFD_Booking_Report_Admin::register();
 require_once dirname( __FILE__ ) . '/includes/class-tzfd-location-registry.php';

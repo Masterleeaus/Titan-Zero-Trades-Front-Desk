@@ -21,6 +21,9 @@ final class TZFD_Test_Agent_Store {
 	}
 	public function nonces() { return $this->nonce_map; }
 	public function put_nonces( $nonces ) { $this->nonce_map = $nonces; }
+	public $queues = array();
+	public function approvals_for_company( $company ) { return $this->queues[ $company ] ?? array(); }
+	public function put_approvals( $company, $queue ) { $this->queues[ $company ] = array_values( $queue ); }
 }
 
 function tzfd_test_agent_gateway() {
